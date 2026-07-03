@@ -1,0 +1,4 @@
+model Model
+	caption: "Sales Model"
+	description: "A retail sales analytics model"
+	culture: en-US

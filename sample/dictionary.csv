@@ -1,0 +1,4 @@
+source,sv-SE,en-US,domain,owner,description,is_master_data
+workspace_caption,Arbetsyta,Workspace,Shared,Analytics,Shared caption for workspace identifiers,true
+group_name,Grupp namn,Group Name,Shared,Analytics,Shared group name definition,true
+group_display_name,Visningsnamn,Display name,Shared,Analytics,Shared group name definition,true

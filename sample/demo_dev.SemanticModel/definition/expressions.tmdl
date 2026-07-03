@@ -1,0 +1,8 @@
+expression 'DirectLake - demo' =
+		let
+		    Source = AzureStorage.DataLake("placeholder", [HierarchicalNavigation=true])
+		in
+		    Source
+	lineageTag: 00000000-0000-4000-8000-000000000002
+
+	annotation PBI_IncludeFutureArtifacts = False

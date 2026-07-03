@@ -1,0 +1,33 @@
+name: external-production-validation
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  fabric-smoke:
+    if: ${{ vars.FABRIC_SMOKE_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: fabric-smoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.19"
+      - run: uv sync --frozen --all-extras --python 3.12
+      - run: uv run --frozen python scripts/fabric_smoke.py
+        env:
+          PBI_TRANSLATOR_FABRIC_SERVER: ${{ vars.FABRIC_SERVER }}
+          PBI_TRANSLATOR_FABRIC_DATABASE: ${{ vars.FABRIC_DATABASE }}
+          PBI_TRANSLATOR_FABRIC_TABLE: ${{ vars.FABRIC_TABLE }}
+          PBI_TRANSLATOR_FABRIC_AUTHENTICATION: ActiveDirectoryMsi
+  microsoft-tmdl:
+    if: ${{ vars.MICROSOFT_TMDL_VALIDATOR_ENABLED == 'true' }}
+    runs-on: windows-latest
+    environment: microsoft-tmdl-validation
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./scripts/validate-tmdl.ps1 -InputDirectory tests/fixtures/model -OutputDirectory generated

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.venv/
+.env
+tmp
+generated
+.claude
+.vscode
+MASTER_PLAN.md
+.DS_STORE
+
+.DS_Store

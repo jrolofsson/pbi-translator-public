@@ -1,0 +1,55 @@
+table dim_grupp
+	lineageTag: 00000000-0000-4000-8000-000000000003
+	sourceLineageTag: [dbo].[dim_grupp]
+
+	column grupp_id
+		dataType: string
+		lineageTag: 00000000-0000-4000-8000-000000000004
+		sourceLineageTag: grupp_id
+		summarizeBy: none
+		sourceColumn: grupp_id
+
+		annotation SummarizationSetBy = Automatic
+
+	/// {{bind:group_name}}
+	column grupp_namn
+		dataType: string
+		lineageTag: 00000000-0000-4000-8000-000000000005
+		sourceLineageTag: grupp_namn
+		summarizeBy: none
+		sourceColumn: grupp_namn
+
+		changedProperty = Description
+
+		annotation SummarizationSetBy = Automatic
+
+	/// {{bind:group_display_name}}
+	column grupp_visningsnamn
+		dataType: string
+		lineageTag: 00000000-0000-4000-8000-000000000006
+		sourceLineageTag: grupp_visningsnamn
+		summarizeBy: none
+		sourceColumn: grupp_visningsnamn
+
+		changedProperty = Description
+
+		annotation SummarizationSetBy = Automatic
+
+	/// {{bind:unit_id}}
+	column enhet_id
+		dataType: string
+		lineageTag: 00000000-0000-4000-8000-000000000007
+		sourceLineageTag: enhet_id
+		summarizeBy: none
+		sourceColumn: enhet_id
+
+		changedProperty = Description
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_grupp = entity
+		mode: directLake
+		source
+			entityName: dim_grupp
+			schemaName: dbo
+			expressionSource: 'DirectLake - demo'

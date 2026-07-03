@@ -1,0 +1,30 @@
+table Sales
+	caption: "Sales"
+
+	column 'Order Date'
+		dataType: dateTime
+		caption: "Order Date"
+		displayFolder: "Date Columns"
+
+	column 'Customer Name'
+		dataType: string
+		caption: "Customer Name"
+		displayFolder: "Customer"
+
+	column Amount
+		dataType: decimal
+		caption: "Amount"
+		displayFolder: "Financials"
+
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		caption: "Sales Amount"
+		displayFolder: "Key Measures"
+		description: "Total sales amount"
+
+	measure 'Total Cost'
+		expression = SUM(Sales[Cost])
+		caption: "Total Cost"
+		displayFolder: "Key Measures"
+
+	hierarchy 'Date Hierarchy'
+		caption: "Date Hierarchy"

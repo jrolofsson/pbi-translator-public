@@ -1,0 +1,14 @@
+table Customer
+	caption: "Customer"
+
+	column 'Customer ID'
+		dataType: int64
+		caption: "Customer ID"
+
+	column 'Customer Name'
+		dataType: string
+		caption: "Customer Name"
+
+	column Region
+		dataType: string
+		caption: "Region"

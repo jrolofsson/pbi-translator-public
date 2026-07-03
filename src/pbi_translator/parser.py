@@ -1,0 +1,212 @@
+"""Strict indentation-aware parser for the supported translatable TMDL subset.
+
+@decision DEC-PR-005
+@title Stable identities retain table and hierarchy ancestry
+@status accepted
+@rationale Hierarchy levels and duplicate detection require more than a string parent.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from .models import Diagnostic, ModelInventory, TranslatableObject
+from .safe_io import read_text_no_follow
+from .tmdl import decode_name, decode_value
+
+_OBJECTS = {"model", "table", "column", "measure", "hierarchy", "level"}
+_DECL = re.compile(r"^(\w+)\s+('(?:[^']|'')*'|[^\s=]+)(?:\s.*)?$")
+_PROP = re.compile(r"^(caption|description|displayFolder)\s*:\s*(.*)$", re.I)
+_BIND = re.compile(
+    r"^\{\{\s*bind\s*:\s*(?:(caption|description|displayFolder)\s*:)?"
+    r"\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*\}\}$",
+    re.I,
+)
+_BIND_PROPERTIES = {
+    "caption": "caption",
+    "description": "description",
+    "displayfolder": "displayFolder",
+}
+
+
+class TmdlInputError(ValueError):
+    pass
+
+
+def _indent(line: str, source: str, line_number: int) -> int:
+    prefix = line[: len(line) - len(line.lstrip())]
+    if " " in prefix and "\t" in prefix:
+        raise TmdlInputError(f"{source}:{line_number}: Mixed tabs and spaces in indentation.")
+    return len(prefix.expandtabs(4))
+
+
+def _comment_indent(line: str) -> int | None:
+    prefix = line[: len(line) - len(line.lstrip())]
+    if " " in prefix and "\t" in prefix:
+        return None
+    return len(prefix.expandtabs(4))
+
+
+def _parse_bind_marker(text: str) -> tuple[str, str] | None:
+    marker = _BIND.fullmatch(text.strip())
+    if marker is None:
+        return None
+    property_name = marker.group(1) or "caption"
+    return _BIND_PROPERTIES[property_name.casefold()], marker.group(2).strip()
+
+
+def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
+    stack: list[tuple[int, TranslatableObject]] = []
+    completed: list[TranslatableObject] = []
+    pending_bindings: dict[str, str] = {}
+    pending_binding_indent: int | None = None
+    for line_number, raw_line in enumerate(text.splitlines(), 1):
+        stripped = raw_line.strip()
+        if not stripped:
+            pending_bindings.clear()
+            pending_binding_indent = None
+            continue
+        if stripped.startswith("///"):
+            level = _comment_indent(raw_line)
+            binding = _parse_bind_marker(stripped[3:])
+            if binding is None:
+                pending_bindings.clear()
+                pending_binding_indent = None
+                continue
+            if (
+                pending_binding_indent is not None
+                and level is not None
+                and pending_binding_indent != level
+            ):
+                pending_bindings.clear()
+            pending_bindings[binding[0]] = binding[1]
+            pending_binding_indent = level
+            continue
+        if stripped.startswith("//"):
+            pending_bindings.clear()
+            pending_binding_indent = None
+            continue
+        prop = _PROP.fullmatch(stripped)
+        keyword = stripped.split(None, 1)[0].lower() if stripped.split() else ""
+        if prop or keyword in _OBJECTS:
+            level = _indent(raw_line, source, line_number)
+            while stack and stack[-1][0] >= level:
+                completed.append(stack.pop()[1])
+
+        if prop:
+            pending_bindings.clear()
+            pending_binding_indent = None
+            if not stack:
+                raise TmdlInputError(f"{source}:{line_number}: property outside an object.")
+            value_raw = prop.group(2)
+            if value_raw.startswith('"') and not value_raw.endswith('"'):
+                raise TmdlInputError(f"{source}:{line_number}: unterminated quoted property.")
+            value = decode_value(value_raw)
+            obj = stack[-1][1]
+            binding = _parse_bind_marker(value)
+            if binding is not None:
+                obj.translation_bindings[binding[0]] = binding[1]
+                continue
+            name = prop.group(1).lower()
+            if name == "caption":
+                obj.source_caption = value
+            elif name == "description":
+                obj.source_description = value
+            else:
+                obj.source_display_folder = value
+            continue
+
+        if keyword in _OBJECTS:
+            declaration = _DECL.fullmatch(stripped)
+            if not declaration:
+                raise TmdlInputError(f"{source}:{line_number}: malformed {keyword} declaration.")
+            raw_name = declaration.group(2)
+            if raw_name.startswith("'") and not raw_name.endswith("'"):
+                raise TmdlInputError(f"{source}:{line_number}: unterminated quoted object name.")
+            name = decode_name(raw_name)
+            table_name = None
+            hierarchy_name = None
+            if keyword in {"column", "measure", "hierarchy", "level"}:
+                table = next((item for _, item in reversed(stack) if item.kind == "table"), None)
+                if table is None:
+                    raise TmdlInputError(
+                        f"{source}:{line_number}: {keyword} must be nested beneath a table."
+                    )
+                table_name = table.name
+            if keyword == "level":
+                hierarchy = next(
+                    (item for _, item in reversed(stack) if item.kind == "hierarchy"), None
+                )
+                if hierarchy is None:
+                    raise TmdlInputError(
+                        f"{source}:{line_number}: level must be nested beneath a hierarchy."
+                    )
+                hierarchy_name = hierarchy.name
+            obj = TranslatableObject(
+                kind=keyword,
+                name=name,
+                parent=hierarchy_name if keyword == "level" else table_name,
+                table_name=table_name,
+                hierarchy_name=hierarchy_name,
+                source_file=source,
+                source_line=line_number,
+            )
+            if pending_binding_indent is None or pending_binding_indent == level:
+                obj.translation_bindings.update(pending_bindings)
+            pending_bindings.clear()
+            pending_binding_indent = None
+            stack.append((level, obj))
+            continue
+        level = _comment_indent(raw_line)
+        if level is not None:
+            while stack and stack[-1][0] >= level:
+                completed.append(stack.pop()[1])
+        pending_bindings.clear()
+        pending_binding_indent = None
+        # Unsupported TMDL is intentionally ignored; malformed supported syntax is not.
+    while stack:
+        completed.append(stack.pop()[1])
+    return completed
+
+
+def parse_file(path: Path) -> list[TranslatableObject]:
+    try:
+        return parse_text(read_text_no_follow(path, encoding="utf-8"), str(path))
+    except UnicodeDecodeError as exc:
+        raise UnicodeDecodeError(
+            exc.encoding,
+            exc.object,
+            exc.start,
+            exc.end,
+            f"{exc.reason}; source={path}",
+        ) from exc
+
+
+def build_inventory(files: list[Path]) -> ModelInventory:
+    inv = ModelInventory()
+    seen: dict[tuple[str, ...], TranslatableObject] = {}
+    for path in files:
+        for obj in parse_file(path):
+            previous = seen.get(obj.identity)
+            if previous:
+                inv.diagnostics.append(Diagnostic(
+                    code="TMDL_DUPLICATE_OBJECT",
+                    severity="error",
+                    source=obj.source_file,
+                    line=obj.source_line,
+                    object_path=obj.path,
+                    message=(
+                        f"Duplicate {obj.kind} {obj.path!r}; first declared at "
+                        f"{previous.source_file}:{previous.source_line}."
+                    ),
+                ))
+                continue
+            seen[obj.identity] = obj
+            if obj.kind == "model":
+                inv.model_obj = obj
+            else:
+                collection = "hierarchies" if obj.kind == "hierarchy" else obj.kind + "s"
+                getattr(inv, collection).append(obj)
+    if inv.diagnostics:
+        raise TmdlInputError("\n".join(item.format() for item in inv.diagnostics))
+    return inv
