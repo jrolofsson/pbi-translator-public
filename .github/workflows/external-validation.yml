@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: fabric-smoke
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.11.19"
@@ -28,6 +28,6 @@ jobs:
     runs-on: windows-latest
     environment: microsoft-tmdl-validation
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - shell: pwsh
         run: ./scripts/validate-tmdl.ps1 -InputDirectory tests/fixtures/model -OutputDirectory generated
