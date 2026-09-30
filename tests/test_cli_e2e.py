@@ -2,7 +2,7 @@
 import tempfile
 from pathlib import Path
 
-from pbi_translator.cli import main
+from pbi_translator.cli import EXIT_PROVIDER, main
 from pbi_translator.dictionary import GlobalDictionary
 
 FIXTURE_ROOT = Path(__file__).parent / "fixtures" / "model"
@@ -286,6 +286,47 @@ def test_translate_command_applies_fabric_dictionary(monkeypatch):
         assert captured["cultures"] == ["sv-SE"]
 
 
+def test_fabric_replace_existing_refreshes_dictionary_on_every_run(monkeypatch, tmp_path):
+    translations = iter(["Gammalt värde", "Nytt värde"])
+    queries = []
+
+    def fake_load_fabric_dictionary(config, cultures):
+        queries.append((config.table, tuple(cultures)))
+        return GlobalDictionary(
+            entries={"sales amount": {"sv-SE": next(translations)}}
+        )
+
+    monkeypatch.setattr("pbi_translator.cli.load_fabric_dictionary", fake_load_fabric_dictionary)
+    monkeypatch.setenv("TEST_FABRIC_SECRET", "client-secret")
+    output = tmp_path / "out"
+    arguments = [
+        "translate",
+        str(FIXTURE_ROOT),
+        "--output", str(output),
+        "--fabric-server", "workspace.datawarehouse.fabric.microsoft.com",
+        "--fabric-database", "lakehouse_sql",
+        "--fabric-table", "dbo.translation_dictionary",
+        "--fabric-authentication", "ActiveDirectoryServicePrincipal",
+        "--fabric-client-id", "client-id",
+        "--fabric-client-secret-env", "TEST_FABRIC_SECRET",
+        "--cultures", "sv-SE",
+        "--replace-existing",
+    ]
+
+    assert main(arguments) == 0
+    culture = output / "cultures" / "sv-SE.tmdl"
+    assert 'caption: "Gammalt värde"' in culture.read_text(encoding="utf-8")
+
+    assert main(arguments) == 0
+    refreshed = culture.read_text(encoding="utf-8")
+    assert 'caption: "Nytt värde"' in refreshed
+    assert 'caption: "Gammalt värde"' not in refreshed
+    assert queries == [
+        ("dbo.translation_dictionary", ("sv-SE",)),
+        ("dbo.translation_dictionary", ("sv-SE",)),
+    ]
+
+
 def test_translate_command_applies_wide_fabric_dictionary(monkeypatch):
     captured = {}
 
@@ -346,6 +387,34 @@ def test_translate_fabric_requires_explicit_auth_on_non_windows(tmp_path):
         "--cultures", "sv-SE",
     ])
     assert exit_code == 3
+
+
+def test_translate_fabric_provider_failure_preserves_provider_exit_code(
+    monkeypatch, tmp_path, capsys
+):
+    diagnostic = "Fabric SQL connect failed (SQLSTATE 28000): authentication failed."
+
+    def fail_provider(config, cultures):
+        raise RuntimeError(diagnostic)
+
+    monkeypatch.setattr("pbi_translator.cli.load_fabric_dictionary", fail_provider)
+    monkeypatch.setenv("TEST_FABRIC_SECRET", "client-secret")
+
+    exit_code = main([
+        "translate",
+        str(FIXTURE_ROOT),
+        "--output", str(tmp_path / "out"),
+        "--fabric-server", "workspace.datawarehouse.fabric.microsoft.com",
+        "--fabric-database", "lakehouse_sql",
+        "--fabric-table", "dbo.translation_dictionary",
+        "--fabric-authentication", "ActiveDirectoryServicePrincipal",
+        "--fabric-client-id", "client-id",
+        "--fabric-client-secret-env", "TEST_FABRIC_SECRET",
+        "--cultures", "sv-SE",
+    ])
+
+    assert exit_code == EXIT_PROVIDER
+    assert diagnostic in capsys.readouterr().err
 
 
 def test_translate_dictionary_only_rejects_missing_external_dictionary(tmp_path):

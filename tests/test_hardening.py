@@ -182,7 +182,7 @@ def test_odbc_values_are_braced_and_injection_cannot_override_tls():
     assert "Server={host;TrustServerCertificate=yes}" in value
     assert "Database={db}}name}" in value
     assert "TrustServerCertificate={no}" in value
-    assert repr(config).count("secret") == 1  # field label only; value is redacted
+    assert repr(config) == "FabricDictionaryConfig(<redacted>)"
     assert "secret;Trust" not in repr(config)
 
 

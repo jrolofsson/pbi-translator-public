@@ -228,6 +228,126 @@ Secrets are never accepted as raw command arguments. Use environment variables
 or an owner-only, non-symlink file selected with
 `--fabric-connection-string-file`.
 
+## Cross-repository Azure Pipeline with Fabric SQL
+
+The executable workflow is centrally maintained in
+`.azure/templates/semanticmodel-translations.v1.stage.yml`. Each semantic-model
+repository copies only the minimal consumer from
+`.azure/examples/azure-pipelines.semanticmodel-translations.yml`. The consumer
+owns its `dev` and `.SemanticModel/**` trigger, declares this repository as
+`pbiTranslator`, and extends the shared template. Azure Pipelines requires
+triggers to remain in the main consumer YAML; triggers in templates are not
+applied.
+
+Update the repository resource before adding the consumer to a model repo:
+
+```yaml
+resources:
+  repositories:
+    - repository: pbiTranslator
+      type: git
+      name: pbi-translator                 # same Azure DevOps project
+      # name: Platform/pbi-translator      # another project, same organization
+      ref: refs/tags/v1                    # approved tag or commit SHA
+
+extends:
+  template: /.azure/templates/semanticmodel-translations.v1.stage.yml@pbiTranslator
+  parameters:
+    pythonVersion: "3.12"
+    cultures: "sv-SE en-US"
+```
+
+Pin `ref` to a reviewed release tag or 40-character commit SHA. Avoid a moving
+feature branch: template repositories are resolved when a run starts, so a
+moving ref could change every consumer without a change in its own repository.
+The `v1` filename is the major contract; a future breaking interface should use
+a new versioned template.
+
+On the first run, authorize the pipeline to use the `pbiTranslator` repository.
+For cross-project access, grant the consuming project's Build Service identity
+**Read** on the translator repository. In each consumer repository, grant its
+Build Service identity **Contribute**, **Create branch**, and **Contribute to
+pull requests**. Enable scripts to access the OAuth token so the template can
+call the Azure Repos pull-request API.
+
+Define these non-secret runtime values in Azure DevOps Pipeline settings.
+Alternatively, reference an authorized variable group from the consumer and
+keep the same variable names. They are intentionally not template parameters:
+environment-specific values should resolve at runtime, and template parameters
+must never be used as secret storage.
+
+| Variable | Meaning | Requirement |
+| --- | --- | --- |
+| `fabricServer` | Fabric SQL endpoint hostname | Required |
+| `fabricDatabase` | Warehouse or lakehouse SQL database | Required |
+| `fabricTable` | Qualified tall-schema dictionary table | Required |
+| `fabricClientId` | Microsoft Entra service-principal application ID | Required |
+| `fabricSourceColumn` | Source text/key column | Required |
+| `fabricCultureColumn` | Culture tag column | Required |
+| `fabricTranslationColumn` | Translated value column | Required |
+| `fabricActiveColumn` | Optional column whose active rows equal `1` | Optional; omit when unused |
+
+For the CLI's conventional tall schema, set the three column variables to
+`source_text`, `target_culture`, and `translated_text`, respectively. The
+template's `cultures` parameter defaults to `sv-SE en-US` and can be overridden
+in the minimal consumer.
+
+Create `fabricClientSecret` as a **secret** pipeline variable. The pipeline maps
+it to `PBI_TRANSLATOR_FABRIC_CLIENT_SECRET` only for the translation step; the
+secret is not passed on the command line or included in validation errors.
+Grant the service principal permission to connect to the Fabric SQL endpoint
+and select from the configured dictionary table.
+
+The table uses the tall shape expected by the CLI: one source, culture, and
+translation per row. Set `fabricActiveColumn` only when the table has an
+active-row flag; leaving the variable undefined is supported. The pipeline
+installs the project's `[fabric]` dependency and checks for Microsoft ODBC
+Driver 18, installing it from Microsoft's Ubuntu package feed when the hosted
+image does not already provide it.
+
+The consumer trigger is path-filtered to root or nested `.SemanticModel`
+changes on `dev` and excludes generated `translation/*` branches. Updating the
+Fabric dictionary or its upstream glossary does **not** by itself start this
+pipeline. To refresh translations after a glossary change, either queue the
+pipeline manually or commit a relevant semantic-model change to `dev`. A
+qualifying run intentionally regenerates every `.SemanticModel` folder in the
+consumer using current Fabric rows and `--replace-existing`.
+
+Generated files are pushed to `translation/<build-id>` and proposed through a
+pull request to the triggering branch. Merge that PR before the refreshed
+translations become part of the target branch. If automatic glossary-driven
+refreshes are required, operational owners can separately choose either a
+scheduled pipeline run or a glossary/Fabric event webhook that calls the Azure
+DevOps Run Pipeline API. This repository intentionally does not select or
+configure either trigger policy.
+
+For a first-run validation, queue the consumer manually and confirm that both
+repositories are checked out. Verify first that missing configuration fails
+with only the variable name, then supply the authorized values and secret. A
+run with changed translations should push `translation/<build-id>` in the
+consumer repository and open a PR to the triggering branch; a no-change run
+should finish successfully without opening a PR.
+
+### Fabric SQL troubleshooting
+
+Fabric provider failures identify only the operation phase (`connect` or
+`query`), a strictly validated SQLSTATE when available, and safe next steps.
+Raw ODBC messages and configured endpoint, database, table, client, and secret
+values are intentionally omitted.
+
+- `IM002` or `IM003`: install or register Microsoft ODBC Driver 18.
+- `08xxx`, `HYT00`, or `HYT01`: check DNS, endpoint reachability, firewall
+  rules, and timeout settings.
+- `28000` or `FAxxx`: verify the service-principal credentials and Microsoft
+  Entra authentication setup.
+- `3D000` or `42501`: verify the database selection and Fabric item access.
+- `42S02`, `42S22`, `37000`, or `42000`: verify dictionary table and column
+  identifiers and SQL permissions.
+
+An unrecognized or malformed state produces a generic redacted diagnostic.
+Use secure administrator-side diagnostics when deeper investigation is needed;
+do not copy raw connection errors into pipeline logs.
+
 ## Safety Model
 
 Before writing, the CLI rejects:

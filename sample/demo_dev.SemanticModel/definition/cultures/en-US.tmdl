@@ -1,0 +1,19 @@
+culture en-US
+	translations
+		model Model
+			caption: "Model"
+
+			table dim_grupp
+				caption: "Dim Grupp"
+
+				column grupp_id
+					caption: "Grupp Id"
+
+				column grupp_namn
+					caption: "Grupp Namn"
+
+				column grupp_visningsnamn
+					caption: "Grupp Visningsnamn"
+
+				column enhet_id
+					caption: "Department_Test"

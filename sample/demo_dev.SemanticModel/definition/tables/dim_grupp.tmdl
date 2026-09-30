@@ -35,7 +35,7 @@ table dim_grupp
 
 		annotation SummarizationSetBy = Automatic
 
-	/// {{bind:unit_id}}
+	/// {{bind:department}}
 	column enhet_id
 		dataType: string
 		lineageTag: 00000000-0000-4000-8000-000000000007

@@ -1,0 +1,19 @@
+culture sv-SE
+	translations
+		model Model
+			caption: "Modell"
+
+			table dim_grupp
+				caption: "Dim Grupp"
+
+				column grupp_id
+					caption: "Grupp ID"
+
+				column grupp_namn
+					caption: "Grupp Namn"
+
+				column grupp_visningsnamn
+					caption: "Grupp Visningsnamn"
+
+				column enhet_id
+					caption: "Avdelning_Test"

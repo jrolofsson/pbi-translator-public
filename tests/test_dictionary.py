@@ -1,4 +1,5 @@
 import platform
+import traceback
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +8,8 @@ from pbi_translator.dictionary import GlobalDictionary
 from pbi_translator.fabric_dictionary import (
     FabricDictionaryConfig,
     SecretValue,
+    _extract_sqlstate,
+    _provider_failure_message,
     load_fabric_dictionary,
 )
 
@@ -167,3 +170,269 @@ def test_load_fabric_dictionary_requires_explicit_auth_on_non_windows(monkeypatc
             ),
             ["sv-SE"],
         )
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (Exception("28000", "raw text"), "28000"),
+        (Exception(("IM002", "raw text")), "IM002"),
+        (Exception("08ABC"), "08ABC"),
+        (Exception("FA123"), "FA123"),
+    ],
+)
+def test_sqlstate_extraction_accepts_only_known_shapes(error, expected):
+    assert _extract_sqlstate(error) == expected
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        Exception(),
+        Exception("2800"),
+        Exception("280000"),
+        Exception("2800-"),
+        Exception("28000 trailing raw text"),
+        Exception("[28000] raw text"),
+        Exception("hy000"),
+        Exception(("28000 trailing", "raw text")),
+        Exception(7, "28000"),
+    ],
+)
+def test_sqlstate_extraction_rejects_malformed_or_unknown_arg_shapes(error):
+    assert _extract_sqlstate(error) is None
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "classification"),
+    [
+        ("IM002", "ODBC driver unavailable"),
+        ("IM003", "ODBC driver unavailable"),
+        ("08001", "network or timeout failure"),
+        ("08ABC", "network or timeout failure"),
+        ("HYT00", "network or timeout failure"),
+        ("HYT01", "network or timeout failure"),
+        ("28000", "authentication failed"),
+        ("FA123", "authentication failed"),
+        ("3D000", "authorization or database failure"),
+        ("42501", "authorization or database failure"),
+        ("42S02", "object or query failure"),
+        ("42S22", "object or query failure"),
+        ("37000", "object or query failure"),
+        ("42000", "object or query failure"),
+        ("ZZ999", "no safe provider detail is available"),
+    ],
+)
+@pytest.mark.parametrize("phase", ["connect", "query"])
+def test_provider_failure_classification_is_canned(sqlstate, classification, phase):
+    sentinel = "RAW_ODBC_MESSAGE_MUST_NOT_APPEAR"
+    message = _provider_failure_message(Exception(sqlstate, sentinel), phase)
+
+    assert message.startswith(f"Fabric SQL {phase} failed (SQLSTATE {sqlstate})")
+    assert classification in message
+    assert sentinel not in message
+
+
+@pytest.mark.parametrize(
+    "error",
+    [Exception(), Exception("[28000] RAW_ODBC_MESSAGE_MUST_NOT_APPEAR")],
+)
+def test_provider_failure_without_safe_state_is_generic_and_redacted(error):
+    sentinel = "RAW_ODBC_MESSAGE_MUST_NOT_APPEAR"
+    message = _provider_failure_message(error, "connect")
+
+    assert message.startswith("Fabric SQL connect failed:")
+    assert "SQLSTATE" not in message
+    assert "no safe provider detail is available" in message
+    assert sentinel not in message
+
+
+def test_connect_failure_traceback_and_config_repr_are_fully_redacted(monkeypatch):
+    sentinels = {
+        "server": "SENTINEL_SERVER",
+        "database": "SENTINEL_DATABASE",
+        "table": "SENTINEL_TABLE",
+        "client_id": "SENTINEL_CLIENT_ID",
+        "secret": "SENTINEL_SECRET",
+        "message": "SENTINEL_RAW_ODBC_MESSAGE",
+    }
+    config = FabricDictionaryConfig(
+        server=sentinels["server"],
+        database=sentinels["database"],
+        table=sentinels["table"],
+        authentication="ActiveDirectoryServicePrincipal",
+        client_id=sentinels["client_id"],
+        client_secret=SecretValue(sentinels["secret"]),
+    )
+
+    def fail_connect(*args, **kwargs):
+        raise RuntimeError("28000", " ".join(sentinels.values()))
+
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "pyodbc",
+        SimpleNamespace(connect=fail_connect),
+    )
+
+    with pytest.raises(RuntimeError) as captured:
+        load_fabric_dictionary(config, ["sv-SE"])
+
+    rendered = "".join(
+        traceback.format_exception(captured.type, captured.value, captured.tb)
+    )
+    assert "Fabric SQL connect failed (SQLSTATE 28000)" in rendered
+    assert captured.value.__cause__ is None
+    assert captured.value.__suppress_context__ is True
+    assert repr(config) == "FabricDictionaryConfig(<redacted>)"
+    for sentinel in sentinels.values():
+        assert sentinel not in str(captured.value)
+        assert sentinel not in repr(captured.value)
+        assert sentinel not in repr(captured.value.args)
+        assert sentinel not in rendered
+        assert sentinel not in repr(config)
+
+
+def test_execute_failure_is_query_phase_and_redacts_raw_error(monkeypatch):
+    sentinel = "SENTINEL_EXECUTE_MESSAGE"
+
+    class Cursor:
+        def execute(self, query, params=None):
+            raise ValueError("42S02", sentinel)
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def cursor(self):
+            return Cursor()
+
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "pyodbc",
+        SimpleNamespace(connect=lambda *args, **kwargs: Connection()),
+    )
+
+    with pytest.raises(RuntimeError) as captured:
+        load_fabric_dictionary(
+            FabricDictionaryConfig(
+                connection_string=SecretValue("SENTINEL_CONNECTION_STRING"),
+                table="sentinel_table",
+            ),
+            ["sv-SE"],
+        )
+
+    assert "Fabric SQL query failed (SQLSTATE 42S02)" in str(captured.value)
+    assert "object or query failure" in str(captured.value)
+    assert sentinel not in str(captured.value)
+    assert captured.value.__cause__ is None
+    assert captured.value.__suppress_context__ is True
+
+
+def test_invalid_identifier_does_not_echo_input(monkeypatch):
+    sentinel = "SENTINEL_TABLE;DROP_TABLE"
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "pyodbc",
+        SimpleNamespace(connect=lambda *args, **kwargs: None),
+    )
+
+    with pytest.raises(ValueError) as captured:
+        load_fabric_dictionary(
+            FabricDictionaryConfig(
+                connection_string=SecretValue("SENTINEL_CONNECTION_STRING"),
+                table=sentinel,
+            ),
+            ["sv-SE"],
+        )
+
+    assert str(captured.value) == "Invalid SQL identifier."
+    assert sentinel not in str(captured.value)
+
+
+def test_fabric_metadata_provenance_does_not_expose_table(monkeypatch):
+    class Cursor:
+        rows = [[("Sales", "sv-SE", "Försäljning")], []]
+
+        def execute(self, query, params=None):
+            return self
+
+        def fetchmany(self, size):
+            return self.rows.pop(0)
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def cursor(self):
+            return Cursor()
+
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "pyodbc",
+        SimpleNamespace(connect=lambda *args, **kwargs: Connection()),
+    )
+    table = "sentinel_private_table"
+
+    dictionary = load_fabric_dictionary(
+        FabricDictionaryConfig(
+            connection_string=SecretValue("SENTINEL_CONNECTION_STRING"),
+            table=table,
+        ),
+        ["sv-SE"],
+    )
+
+    metadata = dictionary.metadata_for("Sales", "sv-SE")
+    assert metadata[0].source == "fabric"
+    assert table not in repr(metadata)
+
+
+def test_conflicting_fabric_rows_do_not_expose_table_provenance(monkeypatch):
+    class Cursor:
+        rows = [
+            [
+                ("Sales", "sv-SE", "Försäljning"),
+                ("Sales", "sv-SE", "Omsättning"),
+            ],
+            [],
+        ]
+
+        def execute(self, query, params=None):
+            return self
+
+        def fetchmany(self, size):
+            return self.rows.pop(0)
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def cursor(self):
+            return Cursor()
+
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "pyodbc",
+        SimpleNamespace(connect=lambda *args, **kwargs: Connection()),
+    )
+    table = "sentinel_private_table"
+
+    with pytest.raises(ValueError) as captured:
+        load_fabric_dictionary(
+            FabricDictionaryConfig(
+                connection_string=SecretValue("SENTINEL_CONNECTION_STRING"),
+                table=table,
+            ),
+            ["sv-SE"],
+        )
+
+    assert str(captured.value) == "Fabric dictionary rows contain conflicting translations."
+    assert table not in str(captured.value)
