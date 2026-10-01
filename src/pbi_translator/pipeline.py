@@ -24,7 +24,14 @@ from .dictionary import GlobalDictionary
 from .emitter import emit_culture
 from .limits import Limits
 from .models import Coverage, GenerationPlan, ModelInventory, PlannedFile
-from .tmdl import decode_name, decode_value, encode_name, encode_value, validate_generated
+from .tmdl import (
+    culture_declaration_keyword,
+    decode_name,
+    decode_value,
+    encode_name,
+    encode_value,
+    validate_generated,
+)
 
 _DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -238,8 +245,10 @@ def _render_node(node: _Node, lines: list[str]) -> None:
         _render_node(child, lines)
 
 
-def _render_document(roots: list[_Node], culture: str) -> str:
-    lines = [f"culture {culture}", "\ttranslations"]
+def _render_document(
+    roots: list[_Node], culture: str, *, declaration_keyword: str = "culture"
+) -> str:
+    lines = [f"{declaration_keyword} {culture}", "\ttranslations"]
     for root in roots:
         _render_node(root, lines)
     while lines and lines[-1] == "":
@@ -254,6 +263,7 @@ def _merge_existing(
 ) -> tuple[str, int]:
     new_roots = _parse_document(generated, culture)
     old_roots = _parse_document(existing, culture)
+    declaration_keyword = culture_declaration_keyword(existing, culture)
     old_by_key = {node.key: node for node in old_roots}
     new_keys: set[tuple[str, str]] = set()
     preserved = 0
@@ -266,7 +276,9 @@ def _merge_existing(
         if node.key not in new_keys:
             new_roots.append(node)
             preserved += sum(1 for _ in _iter_properties(node))
-    return _render_document(new_roots, culture), preserved
+    return _render_document(
+        new_roots, culture, declaration_keyword=declaration_keyword
+    ), preserved
 
 
 def _planned_file(

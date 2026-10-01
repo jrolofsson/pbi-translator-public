@@ -70,19 +70,27 @@ def decode_value(raw: str, *, always_quote: bool = False) -> str:
         return value
     if '"' in raw or "\r" in raw or "\n" in raw or _CONTROL.search(raw):
         raise ValueError("Invalid unquoted TMDL property value.")
-    if always_quote:
-        raise ValueError("This TMDL property value must be quoted.")
     if encode_value(raw) != raw:
         raise ValueError("TMDL property value requires quoting.")
     return raw
+
+
+def culture_declaration_keyword(text: str, culture: str) -> str:
+    """Validate and return the supported culture declaration keyword."""
+    lines = text.splitlines()
+    if not lines:
+        raise ValueError("Generated TMDL has an unexpected culture declaration.")
+    for keyword in ("culture", "cultureInfo"):
+        if lines[0] == f"{keyword} {culture}":
+            return keyword
+    raise ValueError("Generated TMDL has an unexpected culture declaration.")
 
 
 def validate_generated(text: str, culture: str) -> None:
     if "\x00" in text:
         raise ValueError("Generated TMDL contains NUL.")
     lines = text.splitlines()
-    if not lines or lines[0] != f"culture {culture}":
-        raise ValueError("Generated TMDL has an unexpected culture declaration.")
+    culture_declaration_keyword(text, culture)
     if len(lines) < 2 or lines[1] != "\ttranslations":
         raise ValueError("Generated TMDL is missing the translations block.")
     seen: set[tuple[str, ...]] = set()

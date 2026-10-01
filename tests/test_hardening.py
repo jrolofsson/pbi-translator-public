@@ -95,6 +95,16 @@ def test_tmdl_value_encoding_round_trip_validation():
     assert value == '" Revenue: ""net"" "'
 
 
+def test_tmdl_validator_accepts_fabric_unquoted_caption():
+    text = (
+        "cultureInfo sv-SE\n"
+        "\ttranslations\n"
+        "\t\tmodel Model\n"
+        "\t\t\tcaption: Modell\n"
+    )
+    validate_generated(text, "sv-SE")
+
+
 def test_hierarchy_level_retains_ancestry_and_emits():
     objects = parse_text(
         "model Model\n"
@@ -413,6 +423,55 @@ def test_replace_existing_changes_manual_value(tmp_path):
         "--cultures", "en-US", "--replace-existing",
     ]) == 0
     assert 'caption: "Sales Amount"' in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("replace_existing", [False, True])
+def test_existing_culture_info_header_is_preserved_during_merge(
+    tmp_path, replace_existing
+):
+    output = tmp_path / "out"
+    path = output / "cultures" / "en-US.tmdl"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "cultureInfo en-US\n"
+        "\ttranslations\n"
+        "\t\tmodel Model\n"
+        "\t\t\tcaption: \"Existing Model\"\n"
+        "\t\t\ttable Sales\n"
+        "\t\t\t\tcolumn Amount\n"
+        "\t\t\t\t\tcaption: \"Existing Amount\"\n"
+        "\t\t\t\t\tdescription: Existing description\n",
+        encoding="utf-8",
+    )
+
+    plan = build_generation_plan(
+        inventory(), output, ["en-US"], replace_existing=replace_existing
+    )
+
+    generated = plan.files[0].content
+    assert generated.startswith("cultureInfo en-US\n\ttranslations\n")
+    if replace_existing:
+        assert 'caption: "Sales Amount"' in generated
+        assert "description: Total sales amount" in generated
+    else:
+        assert 'caption: "Existing Amount"' in generated
+        assert "description: Existing description" in generated
+    validate_generated(generated, "en-US")
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "cultureInfo sv-SE",
+        "cultureInfo",
+        "cultureInfo en-US extra",
+        "cultureInfos en-US",
+    ],
+)
+def test_generated_validator_rejects_wrong_or_malformed_culture_info(declaration):
+    document = f"{declaration}\n\ttranslations\n"
+    with pytest.raises(ValueError, match="unexpected culture declaration"):
+        validate_generated(document, "en-US")
 
 
 def test_unknown_existing_syntax_refuses_without_changes(tmp_path):
