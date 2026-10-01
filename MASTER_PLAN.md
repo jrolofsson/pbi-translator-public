@@ -262,6 +262,122 @@ No GitHub issues are created for these work items because no installed GitHub
 capability is available in this planning session; W1-1 through W2-1 are the
 implementation records.
 
+### Initiative: Property-aware description bindings
+
+**Status:** implemented; local verification complete. **Started:** 2026-10-01.
+**Goal:** Resolve `{{bind_description:bind_marker}}` from glossary description
+columns, separately from caption translations for the same binding key.
+
+Use a distinct keyed `bind_description` parser marker; the translator previously
+resolved all properties against the caption dictionary. The user's
+glossary has `description` and `descriptionSvSE`, so a shared key must carry
+independent caption and description values. Dominant constraint: compatibility.
+
+#### Goals and non-goals
+
+- REQ-DESC-GOAL-001: Emit English and Swedish glossary descriptions for an
+  explicitly bound object without changing its caption.
+- REQ-DESC-GOAL-002: Configure existing database column names through the CLI
+  and shared Azure stage template without database migration.
+- REQ-DESC-GOAL-003: Preserve existing marker syntax, dictionary APIs, safe
+  diagnostics, and bounded dictionary reads.
+- REQ-DESC-NOGO-001: No implicit description marker: `{{bind:description}}`
+  remains a caption binding whose key is literally `description`.
+  Bare `{{bind_description}}` without a caption binding and empty
+  `{{bind_description:}}` create no description binding.
+- REQ-DESC-NOGO-002: No change to trigger policy, PR behavior, credentials, or
+  required caption dictionary columns.
+- REQ-DESC-NOGO-003: No schema migration or automatic querying of undeclared
+  description columns.
+
+#### Requirements and acceptance criteria
+
+- REQ-DESC-P0-001: Support explicit description bindings using the same source
+  key as captions. Acceptance: one key with different caption/description
+  values emits the correct separate values in each culture; a description
+  binding works when the object has no source description.
+- REQ-DESC-P0-002: Preserve parser disambiguation. Acceptance: bare
+  `{{bind:description}}` binds caption, explicit
+  `{{bind_description:description}}` binds description, and an empty explicit
+  key never becomes a valid description binding. Short `{{bind_description}}`
+  paired with `{{bind:key}}` reuses the caption key, in either comment order.
+  The property short form reuses an already attached caption binding on the
+  same object. Bare short form without caption binding and superseded
+  `{{bind:description:key}}` create no description binding.
+- REQ-DESC-P0-003: Add optional Fabric description culture-column mappings
+  usable with existing tall and wide caption schemas. Acceptance: explicit
+  `en-US=description sv-SE=descriptionSvSE` reads these columns under the
+  configured source/bind-marker key; omitted configuration issues the legacy
+  query and requires no extra columns; NULL caption values cannot discard
+  otherwise valid description values. Retain active filtering, identifier
+  validation, parameterization, batch/row limits, and redacted failures.
+- REQ-DESC-P0-004: Preserve caption lookup/add/provenance APIs and existing
+  description bindings against ordinary legacy dictionaries when no dedicated
+  description namespace is configured. Once dedicated descriptions are
+  configured, a missing description must not accidentally resolve to a caption.
+  Preserve existing source/built-in/dictionary-only fallback policies.
+- REQ-DESC-P0-005: Make optional mapping reachable through environment-bound
+  runtime variables in the shared pipeline, keep its defaults unchanged, and
+  document database, CLI, and consumer configuration with literal markers.
+- REQ-DESC-P1-001: Support explicit description culture headers in CSV using
+  one documented unambiguous convention; retain `description` metadata meaning
+  unless a clearly documented explicit mapping opts in to translation.
+
+#### Architectural decisions
+
+- DEC-DESC-001: Use distinct `{{bind_description:key}}` markers with a required
+  non-empty explicit key, or `{{bind_description}}` with an attached caption key.
+  Resolve pending short comments when the object is created, in either order.
+  Keep ordinary `{{bind:key}}` caption semantics, including
+  literal key `description`. Remove the uncommitted superseded description
+  syntax. Addresses REQ-DESC-P0-001/002.
+- DEC-DESC-002: Add a property-specific description dictionary namespace with
+  independent conflicts/provenance while retaining caption methods and fields.
+  Description lookup prefers this namespace; legacy caption lookup remains the
+  compatibility path only when dedicated descriptions are not configured.
+  Addresses REQ-DESC-P0-001/004.
+- DEC-DESC-003: Expose an optional culture-to-column mapping rather than hard
+  coding `descriptionSvSE`. `en-US=description` explicitly identifies the base
+  description's language. CLI: `--fabric-description-columns`; pipeline:
+  optional `fabricDescriptionColumns`. Select configured columns in both Fabric
+  schema modes, keyed by the existing source column; include description-only rows.
+  Addresses REQ-DESC-P0-003/005.
+
+#### Implementation and verification
+
+**Wave 1 — implemented; local verification complete:** one implementer, one
+worktree. Total items: 1; critical path: 1 wave; max width: 1; Gate: none;
+Deps: none; Weight: L.
+
+**W1-DESC-1: Add description values end to end.** Extend dictionary storage and
+lookup, Fabric config/query/ingestion, CLI mappings, translator resolution,
+optional stage-template runtime wiring, and operator docs. Add targeted
+regressions for syntax ambiguity, separate property values/conflicts, NULL
+caption rows, legacy lookup, missing dedicated translations, safe provider
+errors, and pipeline optionality. Run the complete suite and independently
+demonstrate generated cultures from one bound object and two description
+languages. **Integration:** `src/pbi_translator/{dictionary,fabric_dictionary,
+cli,translator,parser}.py`, `.azure/templates/semanticmodel-translations.v1.stage.yml`,
+`README.md`, relevant dictionary/parser/translator/CLI/pipeline tests.
+
+**Definition of done:** REQ-DESC-P0-001 through REQ-DESC-P0-005 have executable
+regression coverage and an independent CLI demonstration. Actual Fabric/Azure
+execution requires existing authorized connectivity and must be reported
+separately from local provider-contract verification.
+
+**Worktree:** `.worktrees/description-bindings`, branch
+`feature/description-bindings`; implementation follows this amendment there.
+GitHub issue creation is unavailable: `gh auth status` reports an invalid token.
+W1-DESC-1 records this authorized work without delaying implementation.
+
+**Decision log (append-only):**
+
+| Date | ID | Decision |
+| --- | --- | --- |
+| 2026-10-01 | DEC-DESC-001 | User revised syntax to bind_description with explicit key or short form reusing the attached caption key. |
+| 2026-10-01 | DEC-DESC-002 | Separate description namespace with legacy compatibility. |
+| 2026-10-01 | DEC-DESC-003 | Optional explicit culture-column mappings in both Fabric schema modes. |
+
 ## Completed Initiatives
 
 None recorded yet.

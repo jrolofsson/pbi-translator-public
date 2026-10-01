@@ -1,4 +1,11 @@
-"""Bounded external dictionary with deterministic conflict detection and provenance."""
+"""Bounded external dictionary with deterministic conflict detection and provenance.
+
+@decision DEC-DESC-002
+@title Separate optional description namespace with legacy compatibility
+@status accepted
+@rationale Dedicated descriptions cannot fall through to captions for missing keys/cultures.
+"""
+
 from __future__ import annotations
 
 import csv
@@ -33,6 +40,41 @@ class GlobalDictionary:
     normalize_separators: bool = False
     prefix_replace: bool = False
     warnings: list[str] = field(default_factory=list)
+    descriptions: GlobalDictionary | None = field(default=None, repr=False)
+
+    def configure_descriptions(self) -> GlobalDictionary:
+        """Enable dedicated descriptions, including when all configured values are empty."""
+        if self.descriptions is None:
+            self.descriptions = GlobalDictionary(
+                normalize_separators=self.normalize_separators,
+                prefix_replace=self.prefix_replace,
+                warnings=self.warnings,
+            )
+        return self.descriptions
+
+    def add_description(
+        self,
+        source: str,
+        culture: str,
+        translated: str,
+        metadata: DictionaryMetadata | None = None,
+    ) -> None:
+        """Add a description with independent conflict detection and provenance."""
+        self.configure_descriptions().add_translation(source, culture, translated, metadata)
+
+    def lookup_description(self, source: Optional[str], culture: str) -> Optional[str]:
+        """Use captions only for legacy dictionaries without a description namespace."""
+        namespace = self.descriptions if self.descriptions is not None else self
+        return namespace.lookup(source, culture)
+
+    def description_metadata_for(
+        self,
+        source: str,
+        culture: str,
+    ) -> list[DictionaryMetadata]:
+        """Return provenance from the effective description namespace."""
+        namespace = self.descriptions if self.descriptions is not None else self
+        return namespace.metadata_for(source, culture)
 
     def _row(self, source: Optional[str]) -> Optional[dict[str, str]]:
         if source is None:
@@ -151,7 +193,12 @@ def load_global_dictionary(
             if source_column is None:
                 raise ValueError("Dictionary CSV requires 'source' or 'source_field'.")
             culture_columns: dict[str, str] = {}
+            description_columns: dict[str, str] = {}
             for name in names:
+                if name.startswith("description:"):
+                    description_columns[name] = canonicalize_culture(name.split(":", 1)[1])
+                    dictionary.configure_descriptions()
+                    continue
                 if name in _RESERVED_METADATA:
                     continue
                 try:
@@ -177,6 +224,10 @@ def load_global_dictionary(
                     value = row.get(column)
                     if value and value.strip():
                         dictionary.add_translation(source, culture, value, metadata)
+                for column, culture in description_columns.items():
+                    value = row.get(column)
+                    if value and value.strip():
+                        dictionary.add_description(source, culture, value, metadata)
     except csv.Error as exc:
         raise ValueError(f"Invalid or over-limit dictionary CSV: {exc}") from exc
     finally:

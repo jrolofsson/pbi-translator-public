@@ -4,6 +4,11 @@
 @title Stable identities retain table and hierarchy ancestry
 @status accepted
 @rationale Hierarchy levels and duplicate detection require more than a string parent.
+
+@decision DEC-DESC-001
+@title Distinct description marker with an explicit or attached caption key
+@status accepted
+@rationale bind_description keeps description binding separate from literal caption keys.
 """
 from __future__ import annotations
 
@@ -18,13 +23,17 @@ _OBJECTS = {"model", "table", "column", "measure", "hierarchy", "level"}
 _DECL = re.compile(r"^(\w+)\s+('(?:[^']|'')*'|[^\s=]+)(?:\s.*)?$")
 _PROP = re.compile(r"^(caption|description|displayFolder)\s*:\s*(.*)$", re.I)
 _BIND = re.compile(
-    r"^\{\{\s*bind\s*:\s*(?:(caption|description|displayFolder)\s*:)?"
+    r"^\{\{\s*bind\s*:\s*(?:(caption|displayFolder)\s*:)?"
     r"\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*\}\}$",
     re.I,
 )
+_DESCRIPTION_BIND = re.compile(
+    r"^\{\{\s*bind_description\s*:\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*\}\}$",
+    re.I,
+)
+_SHORT_DESCRIPTION_BIND = re.compile(r"^\{\{\s*bind_description\s*\}\}$", re.I)
 _BIND_PROPERTIES = {
     "caption": "caption",
-    "description": "description",
     "displayfolder": "displayFolder",
 }
 
@@ -48,6 +57,10 @@ def _comment_indent(line: str) -> int | None:
 
 
 def _parse_bind_marker(text: str) -> tuple[str, str] | None:
+    """Resolve explicit keyed markers without interpreting caption keys as properties."""
+    description = _DESCRIPTION_BIND.fullmatch(text.strip())
+    if description is not None:
+        return "description", description.group(1).strip()
     marker = _BIND.fullmatch(text.strip())
     if marker is None:
         return None
@@ -59,18 +72,22 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
     stack: list[tuple[int, TranslatableObject]] = []
     completed: list[TranslatableObject] = []
     pending_bindings: dict[str, str] = {}
+    pending_description = False
     pending_binding_indent: int | None = None
     for line_number, raw_line in enumerate(text.splitlines(), 1):
         stripped = raw_line.strip()
         if not stripped:
             pending_bindings.clear()
+            pending_description = False
             pending_binding_indent = None
             continue
         if stripped.startswith("///"):
             level = _comment_indent(raw_line)
             binding = _parse_bind_marker(stripped[3:])
-            if binding is None:
+            short_description = _SHORT_DESCRIPTION_BIND.fullmatch(stripped[3:].strip())
+            if binding is None and short_description is None:
                 pending_bindings.clear()
+                pending_description = False
                 pending_binding_indent = None
                 continue
             if (
@@ -79,11 +96,16 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
                 and pending_binding_indent != level
             ):
                 pending_bindings.clear()
-            pending_bindings[binding[0]] = binding[1]
+                pending_description = False
+            if binding is not None:
+                pending_bindings[binding[0]] = binding[1]
+            else:
+                pending_description = True
             pending_binding_indent = level
             continue
         if stripped.startswith("//"):
             pending_bindings.clear()
+            pending_description = False
             pending_binding_indent = None
             continue
         prop = _PROP.fullmatch(stripped)
@@ -95,6 +117,7 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
 
         if prop:
             pending_bindings.clear()
+            pending_description = False
             pending_binding_indent = None
             if not stack:
                 raise TmdlInputError(f"{source}:{line_number}: property outside an object.")
@@ -106,6 +129,11 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             binding = _parse_bind_marker(value)
             if binding is not None:
                 obj.translation_bindings[binding[0]] = binding[1]
+                continue
+            if _SHORT_DESCRIPTION_BIND.fullmatch(value):
+                caption_key = obj.translation_bindings.get("caption")
+                if caption_key is not None:
+                    obj.translation_bindings.setdefault("description", caption_key)
                 continue
             name = prop.group(1).lower()
             if name == "caption":
@@ -153,7 +181,10 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             )
             if pending_binding_indent is None or pending_binding_indent == level:
                 obj.translation_bindings.update(pending_bindings)
+                if pending_description and "caption" in pending_bindings:
+                    obj.translation_bindings.setdefault("description", pending_bindings["caption"])
             pending_bindings.clear()
+            pending_description = False
             pending_binding_indent = None
             stack.append((level, obj))
             continue
@@ -162,6 +193,7 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             while stack and stack[-1][0] >= level:
                 completed.append(stack.pop()[1])
         pending_bindings.clear()
+        pending_description = False
         pending_binding_indent = None
         # Unsupported TMDL is intentionally ignored; malformed supported syntax is not.
     while stack:

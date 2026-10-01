@@ -109,6 +109,44 @@ description: "{{bind:workspace_caption}}"
 
 Bind markers are never emitted as translated descriptions.
 
+To bind a separate description for the same glossary key, pair the caption
+marker with `{{bind_description}}`. The comment order does not matter:
+
+```tmdl
+/// {{bind:workspace_caption}}
+/// {{bind_description}}
+column workspace_id
+```
+
+Use `{{bind_description:workspace_caption}}` when you want to specify the key
+explicitly, including a different key or an object without a caption binding.
+The property form also works inside an object:
+
+```tmdl
+description: "{{bind_description:workspace_caption}}"
+```
+
+`{{bind:description}}` remains a **caption** binding to the literal key
+`description`. Description bindings use the distinct `bind_description` marker.
+The short form `description: "{{bind_description}}"` reuses an already attached
+caption binding on the same object. A bare short marker without a caption
+binding creates no description binding. Empty `{{bind_description:}}` and the
+superseded `{{bind:description:key}}` syntax do not create description bindings.
+
+For CSV dictionaries, use explicit `description:CULTURE` headers:
+
+```csv
+source,en-US,sv-SE,description:en-US,description:sv-SE
+workspace_caption,Workspace,Arbetsyta,Workspace identifier,Identifierare för arbetsytan
+```
+
+The ordinary `description` CSV header remains metadata. Caption and description
+values have independent conflicts and provenance. Once description columns are
+configured, an absent description does not resolve to a caption; the usual
+source-text fallback still applies, or it is omitted with `--dictionary-only`.
+Legacy dictionaries without description columns retain their existing shared
+lookup behavior for explicit description bindings.
+
 ## Fallback Behavior
 
 Dictionary and bind mappings always win.
@@ -224,6 +262,29 @@ For wide dictionary tables:
 
 Culture aliases are canonicalized, so `sv-se=sv` also maps to `sv-SE`.
 
+To read existing glossary columns `description` (English) and `descriptionSvSE`
+(Swedish), add:
+
+```bash
+--fabric-description-columns en-US=description sv-SE=descriptionSvSE
+```
+
+This option works with either tall or wide caption schemas. Descriptions use
+`--fabric-source-column` as their key, just like captions; set that option to
+`bind_marker` if that is your glossary's key column. For example, a wide table
+can use:
+
+```bash
+--fabric-source-column bind_marker \
+--fabric-culture-columns en-US=caption sv-SE=captionSvSE \
+--fabric-description-columns en-US=description sv-SE=descriptionSvSE
+```
+
+With the option omitted, no additional database columns are queried. Mapped
+NULL descriptions remain missing, and NULL captions do not discard valid
+descriptions. In tall tables, identical descriptions repeated across the
+caption-culture rows are expected and do not produce duplicate warnings.
+
 Secrets are never accepted as raw command arguments. Use environment variables
 or an owner-only, non-symlink file selected with
 `--fabric-connection-string-file`.
@@ -286,11 +347,18 @@ must never be used as secret storage.
 | `fabricCultureColumn` | Culture tag column | Required |
 | `fabricTranslationColumn` | Translated value column | Required |
 | `fabricActiveColumn` | Optional column whose active rows equal `1` | Optional; omit when unused |
+| `fabricDescriptionColumns` | Space-separated description mappings, e.g. `en-US=description sv-SE=descriptionSvSE` | Optional; omit to retain caption-only database reads |
 
 For the CLI's conventional tall schema, set the three column variables to
 `source_text`, `target_culture`, and `translated_text`, respectively. The
 template's `cultures` parameter defaults to `sv-SE en-US` and can be overridden
 in the minimal consumer.
+
+For glossary descriptions, set runtime variable `fabricDescriptionColumns` to
+`en-US=description sv-SE=descriptionSvSE` and add explicit description markers
+to the source TMDL. The shared template passes the mappings to
+`--fabric-description-columns`. Undefined or empty variables leave the previous
+query unchanged; use a translator repository ref containing this feature.
 
 Create `fabricClientSecret` as a **secret** pipeline variable. The pipeline maps
 it to `PBI_TRANSLATOR_FABRIC_CLIENT_SECRET` only for the translation step; the

@@ -107,3 +107,13 @@ def test_template_parameters_are_non_secret_and_runtime_values_are_redacted():
     assert 'echo "$value"' not in template
     assert 'if [[ "${FABRIC_ACTIVE_COLUMN:-}" == \'$(\'* ]]; then' in template
     assert 'if [ -n "${FABRIC_ACTIVE_COLUMN:-}" ]; then' in template
+
+
+
+def test_description_mapping_is_optional_and_runtime_bound():
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert "FABRIC_DESCRIPTION_COLUMNS: $(fabricDescriptionColumns)" in template
+    assert "FABRIC_DESCRIPTION_COLUMNS=\"\"" in template
+    assert 'if [ -n "${FABRIC_DESCRIPTION_COLUMNS:-}" ]; then' in template
+    assert 'fabric_args+=(--fabric-description-columns "${description_column_args[@]}")' in template
+    assert "require_config fabricDescriptionColumns" not in template

@@ -61,6 +61,10 @@ def _build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--fabric-culture-column", default="target_culture")
     tr.add_argument("--fabric-translation-column", default="translated_text")
     tr.add_argument("--fabric-culture-columns", nargs="+")
+    tr.add_argument(
+        "--fabric-description-columns", nargs="+",
+        help="Description CULTURE=COLUMN mappings, separate from captions.",
+    )
     tr.add_argument("--fabric-active-column")
     tr.add_argument("--fabric-client-secret", help=argparse.SUPPRESS)
     tr.add_argument("--fabric-connection-string", help=argparse.SUPPRESS)
@@ -208,6 +212,7 @@ def _load_dictionary(args, cultures: list[str], limits: Limits):
         culture_column=args.fabric_culture_column,
         translation_column=args.fabric_translation_column,
         culture_columns=_culture_columns(args.fabric_culture_columns),
+        description_columns=_culture_columns(args.fabric_description_columns),
         active_column=args.fabric_active_column,
         normalize_separators=args.dictionary_normalize_separators,
         prefix_replace=args.dictionary_prefix_replace, limits=limits,

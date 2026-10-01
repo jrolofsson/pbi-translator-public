@@ -5,6 +5,7 @@
 @status accepted
 @rationale Raw provider errors and configuration values can contain credentials or topology.
 """
+
 from __future__ import annotations
 
 import platform
@@ -14,6 +15,7 @@ from typing import Iterable, Literal
 
 from .dictionary import GlobalDictionary
 from .limits import Limits
+from .locale import canonicalize_culture
 from .models import DictionaryMetadata
 
 
@@ -45,6 +47,7 @@ class FabricDictionaryConfig:
     normalize_separators: bool = False
     prefix_replace: bool = False
     limits: Limits = field(default_factory=Limits)
+    description_columns: dict[str, str] | None = None
 
     def __repr__(self) -> str:
         return "FabricDictionaryConfig(<redacted>)"
@@ -118,8 +121,8 @@ def _provider_failure_message(
 def _quote_identifier(identifier: str) -> str:
     parts = [part.strip() for part in identifier.split(".")]
     if not parts or any(
-        not part or not part.replace("_", "").isalnum()
-        or not (part[0].isalpha() or part[0] == "_") for part in parts
+        not part or not part.replace("_", "").isalnum() or not (part[0].isalpha() or part[0] == "_")
+        for part in parts
     ):
         raise ValueError("Invalid SQL identifier.")
     return ".".join(f"[{part}]" for part in parts)
@@ -152,8 +155,11 @@ def _build_connection_string(config: FabricDictionaryConfig) -> str:
                 "through --fabric-client-secret-env."
             )
     parts = [
-        ("Driver", config.driver), ("Server", config.server), ("Database", config.database),
-        ("Encrypt", "yes"), ("TrustServerCertificate", "no"),
+        ("Driver", config.driver),
+        ("Server", config.server),
+        ("Database", config.database),
+        ("Encrypt", "yes"),
+        ("TrustServerCertificate", "no"),
         ("Authentication", authentication),
     ]
     if authentication == "ActiveDirectoryServicePrincipal":
@@ -191,90 +197,111 @@ def load_fabric_dictionary(
         import pyodbc
     except ImportError as exc:
         raise RuntimeError("Fabric support requires the 'fabric' dependency group.") from exc
-    cultures = list(cultures)
+    cultures = [canonicalize_culture(culture) for culture in cultures]
     dictionary = GlobalDictionary(
         normalize_separators=config.normalize_separators,
         prefix_replace=config.prefix_replace,
     )
+    # @decision DEC-DESC-003: Only explicitly mapped description columns are queried.
+    descriptions = {
+        canonicalize_culture(culture): _quote_identifier(column)
+        for culture, column in (config.description_columns or {}).items()
+    }
+    if config.description_columns is not None:
+        dictionary.configure_descriptions()
+    selected_descriptions = [culture for culture in cultures if culture in descriptions]
     if not cultures:
         return dictionary
     table = _quote_identifier(config.table)
     source = _quote_identifier(config.source_column)
     active = f" AND {_quote_identifier(config.active_column)} = 1" if config.active_column else ""
+    wide = bool(config.culture_columns)
+    selected = []
+    if wide:
+        captions = {
+            canonicalize_culture(culture): _quote_identifier(column)
+            for culture, column in (config.culture_columns or {}).items()
+        }
+        selected = [culture for culture in cultures if culture in captions]
+        if not selected and not selected_descriptions:
+            return dictionary
+        columns = [captions[culture] for culture in selected]
+        columns.extend(descriptions[culture] for culture in selected_descriptions)
+        # Validated identifiers only; no data values occur in a wide query.
+        query = (
+            f"SELECT {source}, {', '.join(columns)} "  # noqa: S608  # nosec B608
+            f"FROM {table} WHERE 1 = 1{active}"
+        )
+    else:
+        culture_column = _quote_identifier(config.culture_column)
+        translation = _quote_identifier(config.translation_column)
+        columns = [source, culture_column, translation]
+        columns.extend(descriptions[culture] for culture in selected_descriptions)
+        placeholders = ", ".join("?" for _ in cultures)
+        # Validated identifiers and parameterized culture values retain the legacy query.
+        query = (
+            f"SELECT {', '.join(columns)} FROM {table} WHERE {culture_column} "  # noqa: S608  # nosec B608
+            f"IN ({placeholders}){active}"
+        )
     connection_string = _build_connection_string(config)
-    count = 0
+    description_rows: dict[tuple[str, str, str], set[str | None]] = {}
     phase: Literal["connect", "query"] = "connect"
     try:
         with pyodbc.connect(connection_string, timeout=config.timeout) as connection:
             phase = "query"
             cursor = connection.cursor()
-            if config.culture_columns:
-                selected = [item for item in cultures if item in config.culture_columns]
-                if not selected:
-                    return dictionary
-                columns = [_quote_identifier(config.culture_columns[item]) for item in selected]
-                # Every interpolated identifier is strictly allow-listed by
-                # _quote_identifier; this wide query contains no data values.
-                query = (
-                    f"SELECT {source}, {', '.join(columns)} "  # noqa: S608  # nosec B608
-                    f"FROM {table} WHERE 1 = 1{active}"
-                )
+            if wide:
                 cursor.execute(query)
-                rows = _batches(cursor, config.limits.fabric_batch_size)
-                for row_number, row in enumerate(rows, 1):
-                    count += 1
-                    if count > config.limits.max_fabric_rows:
-                        raise _FabricDataError(
-                            "Fabric dictionary exceeds "
-                            f"{config.limits.max_fabric_rows} rows."
-                        )
-                    if not row or row[0] is None:
-                        continue
-                    metadata = DictionaryMetadata(source="fabric", row=row_number)
-                    for index, culture in enumerate(selected, 1):
-                        if row[index] is not None:
-                            try:
-                                dictionary.add_translation(
-                                    str(row[0]),
-                                    culture,
-                                    str(row[index]),
-                                    metadata,
-                                )
-                            except ValueError:
-                                raise _FabricDataError(
-                                    "Fabric dictionary rows contain conflicting translations."
-                                ) from None
             else:
-                culture_column = _quote_identifier(config.culture_column)
-                translation = _quote_identifier(config.translation_column)
-                placeholders = ", ".join("?" for _ in cultures)
-                # Identifiers are strictly allow-listed by
-                # _quote_identifier and all culture values remain parameterized.
-                query = (
-                    f"SELECT {source}, {culture_column}, {translation} "  # noqa: S608  # nosec B608
-                    f"FROM {table} WHERE {culture_column} "
-                    f"IN ({placeholders}){active}"
-                )
                 cursor.execute(query, cultures)
-                rows = _batches(cursor, config.limits.fabric_batch_size)
-                for row_number, row in enumerate(rows, 1):
-                    count += 1
-                    if count > config.limits.max_fabric_rows:
-                        raise _FabricDataError(
-                            "Fabric dictionary exceeds "
-                            f"{config.limits.max_fabric_rows} rows."
-                        )
-                    if any(value is None for value in row[:3]):
-                        continue
-                    try:
-                        dictionary.add_translation(
-                            str(row[0]), str(row[1]), str(row[2]),
-                            DictionaryMetadata(source="fabric", row=row_number),
-                        )
-                    except ValueError:
-                        raise _FabricDataError(
-                            "Fabric dictionary rows contain conflicting translations."
-                        ) from None
+            for row_number, row in enumerate(_batches(cursor, config.limits.fabric_batch_size), 1):
+                if row_number > config.limits.max_fabric_rows:
+                    raise _FabricDataError(
+                        f"Fabric dictionary exceeds {config.limits.max_fabric_rows} rows."
+                    )
+                if not row or row[0] is None:
+                    continue
+                metadata = DictionaryMetadata(source="fabric", row=row_number)
+                try:
+                    if wide:
+                        for index, culture in enumerate(selected, 1):
+                            if row[index] is not None:
+                                dictionary.add_translation(
+                                    str(row[0]), culture, str(row[index]), metadata
+                                )
+                        description_offset = 1 + len(selected)
+                    else:
+                        if row[1] is not None and row[2] is not None:
+                            dictionary.add_translation(
+                                str(row[0]), str(row[1]), str(row[2]), metadata
+                            )
+                        description_offset = 3
+                    # A NULL caption or culture must not discard a valid mapped description.
+                    for index, culture in enumerate(selected_descriptions, description_offset):
+                        if row[index] is not None:
+                            if not wide:
+                                # Tall caption rows repeat the same wide description values.
+                                key = (
+                                    str(row[0]).strip().casefold(),
+                                    culture,
+                                    str(row[index]).strip(),
+                                )
+                                caption_culture = str(row[1]) if row[1] is not None else None
+                                seen = description_rows.setdefault(key, set())
+                                repeated_culture = caption_culture in seen
+                                seen.add(caption_culture)
+                                if len(seen) > 1 and not repeated_culture:
+                                    dictionary.description_metadata_for(
+                                        str(row[0]), culture
+                                    ).append(metadata)
+                                    continue
+                            dictionary.add_description(
+                                str(row[0]), culture, str(row[index]), metadata
+                            )
+                except ValueError:
+                    raise _FabricDataError(
+                        "Fabric dictionary rows contain conflicting translations."
+                    ) from None
     except (_FabricDataError, _FabricCursorContractError):
         raise
     except Exception as exc:

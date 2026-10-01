@@ -207,9 +207,12 @@ def _dictionary_lookup(
     dictionary: Optional[GlobalDictionary],
     source_text: Optional[str],
     culture: str,
+    property_name: str = "caption",
 ) -> Optional[str]:
     if dictionary is None:
         return None
+    if property_name == "description":
+        return dictionary.lookup_description(source_text, culture)
     return dictionary.lookup(source_text, culture)
 
 
@@ -220,8 +223,11 @@ def _translate_text(
     dictionary: Optional[GlobalDictionary] = None,
     dictionary_only: bool = False,
     dictionary_source_text: Optional[str] = None,
+    property_name: str = "caption",
 ) -> tuple[Optional[str], str]:
-    override = _dictionary_lookup(dictionary, dictionary_source_text or source_text, culture)
+    override = _dictionary_lookup(
+        dictionary, dictionary_source_text or source_text, culture, property_name
+    )
     if override is not None:
         return override, "external"
     if dictionary_only:
@@ -261,6 +267,7 @@ def translate_object(
             dictionary=dictionary,
             dictionary_only=dictionary_only,
             dictionary_source_text=obj.translation_bindings.get("description"),
+            property_name="description",
         )
     display_folder, display_folder_source = _translate_text(
             obj.source_display_folder,
