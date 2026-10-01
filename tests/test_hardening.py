@@ -28,7 +28,7 @@ from pbi_translator.models import ModelInventory
 from pbi_translator.parser import TmdlInputError, build_inventory, parse_text
 from pbi_translator.pipeline import build_generation_plan, commit_generation_plan
 from pbi_translator.scanner import find_tmdl_files
-from pbi_translator.tmdl import encode_name, encode_value, validate_generated
+from pbi_translator.tmdl import decode_name, encode_name, encode_value, validate_generated
 
 FIXTURE = Path(__file__).parent / "fixtures" / "model"
 
@@ -41,12 +41,15 @@ def inventory() -> ModelInventory:
     ("raw", "encoded"),
     [
         ("Sales", "Sales"),
+        ("demo-for-semantic-model", "demo-for-semantic-model"),
+        ("Sales-Part1", "Sales-Part1"),
         ("A.B", "'A.B'"),
         ("A=B", "'A=B'"),
+        ("A:B", "'A:B'"),
         (" white ", "' white '"),
         ("O'Brien", "'O''Brien'"),
         ("", "''"),
-        ("Mått", "'Mått'"),
+        ("Mått", "Mått"),
     ],
 )
 def test_tmdl_name_encoding_matrix(raw, encoded):
@@ -57,6 +60,32 @@ def test_tmdl_name_encoding_matrix(raw, encoded):
 def test_tmdl_name_rejects_controls(raw):
     with pytest.raises(ValueError, match="control"):
         encode_name(raw)
+
+
+@pytest.mark.parametrize("raw", ["A.B", "A=B", "A:B", "O'Brien", "two words", ""])
+def test_tmdl_unquoted_name_rejects_names_that_require_quoting(raw):
+    with pytest.raises(ValueError, match="Invalid unquoted"):
+        decode_name(raw)
+
+
+def test_hyphenated_fabric_table_name_parses_and_round_trips_in_generated_tmdl():
+    objects = parse_text(
+        "model Model\n"
+        "table demo-for-semantic-model\n"
+        "\tcolumn workspace-id\n"
+        "\t\tcaption: Workspace\n"
+    )
+    inv = ModelInventory(
+        model_obj=next(obj for obj in objects if obj.kind == "model"),
+        tables=[next(obj for obj in objects if obj.kind == "table")],
+        columns=[next(obj for obj in objects if obj.kind == "column")],
+    )
+
+    generated = emit_culture(inv, "sv-SE")
+
+    assert "table demo-for-semantic-model" in generated
+    assert "column workspace-id" in generated
+    validate_generated(generated, "sv-SE")
 
 
 def test_tmdl_value_encoding_round_trip_validation():

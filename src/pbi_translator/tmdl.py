@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-_SAFE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_REQUIRES_NAME_QUOTING = re.compile(r"[.=:']|\s")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _DECLARATION = re.compile(r"^(model|table|column|measure|hierarchy|level)\s+(.+)$")
 _PROPERTY = re.compile(r"^(caption|description|displayFolder)\s*:\s*(.*)$")
@@ -12,7 +12,7 @@ _PROPERTY = re.compile(r"^(caption|description|displayFolder)\s*:\s*(.*)$")
 def encode_name(name: str) -> str:
     if _CONTROL.search(name) or "\r" in name or "\n" in name or "\t" in name:
         raise ValueError("TMDL object names cannot contain control characters.")
-    if _SAFE_NAME.fullmatch(name):
+    if name and not _REQUIRES_NAME_QUOTING.search(name):
         return name
     return "'" + name.replace("'", "''") + "'"
 
@@ -56,7 +56,7 @@ def decode_name(raw: str) -> str:
         if encode_name(value) != raw:
             raise ValueError("TMDL object name is not canonically round-trippable.")
         return value
-    if "'" in raw or not _SAFE_NAME.fullmatch(raw):
+    if not raw or _CONTROL.search(raw) or _REQUIRES_NAME_QUOTING.search(raw):
         raise ValueError("Invalid unquoted TMDL object name.")
     return raw
 
