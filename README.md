@@ -126,12 +126,24 @@ The property form also works inside an object:
 description: "{{bind_description:workspace_caption}}"
 ```
 
-`{{bind:description}}` remains a **caption** binding to the literal key
-`description`. Description bindings use the distinct `bind_description` marker.
-The short form `description: "{{bind_description}}"` reuses an already attached
-caption binding on the same object. A bare short marker without a caption
-binding creates no description binding. Empty `{{bind_description:}}` and the
-superseded `{{bind:description:key}}` syntax do not create description bindings.
+Supported markers are `{{bind:KEY}}` (or `{{bind:caption:KEY}}`) for captions,
+`{{bind:displayFolder:KEY}}` for display folders, and `{{bind_description:KEY}}`
+for descriptions. The short `{{bind_description}}` form reuses a caption binding
+on the same object; in a property it requires that caption binding to be already
+attached. Keys contain letters, digits, underscores, dots or hyphens and start
+with a letter or digit.
+
+Place contiguous `///` marker comments immediately above the object at the same
+indentation, with no blank lines or unrelated comments between them. Property
+markers belong inside the object. Invalid markers, misplaced or dangling markers,
+and short description markers without a caption key fail generation with a source
+file and line number.
+
+Every explicitly bound property must have a nonblank dictionary value for **every
+requested culture**. Missing keys or values fail generation even when source text
+or existing translations are available. Failure leaves culture files, backups and
+coverage reports unchanged; dry runs validate these requirements too. Unbound
+objects retain the fallback behavior described below.
 
 For CSV dictionaries, use explicit `description:CULTURE` headers:
 
@@ -140,12 +152,10 @@ source,en-US,sv-SE,description:en-US,description:sv-SE
 workspace_caption,Workspace,Arbetsyta,Workspace identifier,Identifierare för arbetsytan
 ```
 
-The ordinary `description` CSV header remains metadata. Caption and description
-values have independent conflicts and provenance. Once description columns are
-configured, an absent description does not resolve to a caption; the usual
-source-text fallback still applies, or it is omitted with `--dictionary-only`.
-Legacy dictionaries without description columns retain their existing shared
-lookup behavior for explicit description bindings.
+The ordinary `description` CSV header is metadata. Caption and description
+values have independent conflicts and provenance. With description columns
+configured, description bindings resolve only through those columns. Dictionaries
+without separate description columns use the shared dictionary lookup namespace.
 
 ## Fallback Behavior
 

@@ -7,6 +7,11 @@ text unless an external dictionary supplies a translation.
   * ``en-US``  – English; preserve source text; humanise names that lack a
                  source caption.
 
+@decision DEC-STRICT-002
+@title Require dictionary values for all explicit bindings
+@status accepted
+@rationale Source fallbacks and preserved output must never mask missing bound values.
+
 @decision DEC-TRANS-001
 @title    Phrase-dictionary with token-fallback strategy for sv-SE
 @status   accepted
@@ -248,6 +253,17 @@ def translate_object(
     preserve_technical_names: bool = False,
 ) -> TranslatedProperties:
     """Return translated properties for *obj* in *culture*."""
+    for property_name, key in obj.translation_bindings.items():
+        namespace = dictionary
+        if dictionary is not None and property_name == "description":
+            namespace = dictionary.descriptions or dictionary
+        value = namespace.lookup_exact(key, culture) if namespace is not None else None
+        if value is None or not value.strip():
+            raise ValueError(
+                f"{obj.source_file}:{obj.source_line}: unresolved binding for "
+                f"{obj.kind} {obj.path!r}, property {property_name!r}, "
+                f"key {key!r}, culture {culture!r}: dictionary value is missing or blank."
+            )
     source_caption = obj.source_caption or (
         obj.name if preserve_technical_names else humanize(obj.name)
     )

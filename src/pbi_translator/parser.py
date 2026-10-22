@@ -5,6 +5,11 @@
 @status accepted
 @rationale Hierarchy levels and duplicate detection require more than a string parent.
 
+@decision DEC-STRICT-001
+@title Explicit bindings never disappear silently
+@status accepted
+@rationale Reject unsupported directives and unattached markers with source locations.
+
 @decision DEC-DESC-001
 @title Distinct description marker with an explicit or attached caption key
 @status accepted
@@ -32,6 +37,7 @@ _DESCRIPTION_BIND = re.compile(
     re.I,
 )
 _SHORT_DESCRIPTION_BIND = re.compile(r"^\{\{\s*bind_description\s*\}\}$", re.I)
+_BIND_INTENT = re.compile(r"\{\{\s*bind", re.I)
 _BIND_PROPERTIES = {
     "caption": "caption",
     "displayfolder": "displayFolder",
@@ -74,9 +80,20 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
     pending_bindings: dict[str, str] = {}
     pending_description = False
     pending_binding_indent: int | None = None
+    pending_line = 0
+
+    def reject_pending() -> None:
+        """Report any directive that cannot attach to the next declaration."""
+        if pending_bindings or pending_description:
+            raise TmdlInputError(
+                f"{source}:{pending_line}: binding must immediately precede an object "
+                "at the same indentation."
+            )
+
     for line_number, raw_line in enumerate(text.splitlines(), 1):
         stripped = raw_line.strip()
         if not stripped:
+            reject_pending()
             pending_bindings.clear()
             pending_description = False
             pending_binding_indent = None
@@ -86,24 +103,37 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             binding = _parse_bind_marker(stripped[3:])
             short_description = _SHORT_DESCRIPTION_BIND.fullmatch(stripped[3:].strip())
             if binding is None and short_description is None:
+                if _BIND_INTENT.search(stripped):
+                    raise TmdlInputError(f"{source}:{line_number}: invalid binding marker.")
+                reject_pending()
                 pending_bindings.clear()
                 pending_description = False
                 pending_binding_indent = None
                 continue
+            level = _indent(raw_line, source, line_number)
             if (
                 pending_binding_indent is not None
                 and level is not None
                 and pending_binding_indent != level
             ):
+                reject_pending()
                 pending_bindings.clear()
                 pending_description = False
+            if not pending_line or not (pending_bindings or pending_description):
+                pending_line = line_number
             if binding is not None:
+                previous = pending_bindings.get(binding[0])
+                if previous is not None and previous != binding[1]:
+                    raise TmdlInputError(f"{source}:{line_number}: conflicting binding markers.")
                 pending_bindings[binding[0]] = binding[1]
             else:
                 pending_description = True
             pending_binding_indent = level
             continue
         if stripped.startswith("//"):
+            if _BIND_INTENT.search(stripped):
+                raise TmdlInputError(f"{source}:{line_number}: binding requires a /// comment.")
+            reject_pending()
             pending_bindings.clear()
             pending_description = False
             pending_binding_indent = None
@@ -116,6 +146,7 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
                 completed.append(stack.pop()[1])
 
         if prop:
+            reject_pending()
             pending_bindings.clear()
             pending_description = False
             pending_binding_indent = None
@@ -128,13 +159,23 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             obj = stack[-1][1]
             binding = _parse_bind_marker(value)
             if binding is not None:
+                previous = obj.translation_bindings.get(binding[0])
+                if previous is not None and previous != binding[1]:
+                    raise TmdlInputError(f"{source}:{line_number}: conflicting binding markers.")
                 obj.translation_bindings[binding[0]] = binding[1]
                 continue
             if _SHORT_DESCRIPTION_BIND.fullmatch(value):
                 caption_key = obj.translation_bindings.get("caption")
+                if caption_key is None:
+                    raise TmdlInputError(
+                        f"{source}:{line_number}: short description binding "
+                        "requires a caption binding."
+                    )
                 if caption_key is not None:
                     obj.translation_bindings.setdefault("description", caption_key)
                 continue
+            if _BIND_INTENT.search(value):
+                raise TmdlInputError(f"{source}:{line_number}: invalid binding marker.")
             name = prop.group(1).lower()
             if name == "caption":
                 obj.source_caption = value
@@ -145,6 +186,10 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             continue
 
         if keyword in _OBJECTS:
+            if pending_binding_indent is not None and pending_binding_indent != level:
+                reject_pending()
+            if _BIND_INTENT.search(stripped):
+                raise TmdlInputError(f"{source}:{line_number}: misplaced binding marker.")
             declaration = _DECL.fullmatch(stripped)
             if not declaration:
                 raise TmdlInputError(f"{source}:{line_number}: malformed {keyword} declaration.")
@@ -179,6 +224,13 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
                 source_file=source,
                 source_line=line_number,
             )
+            if pending_binding_indent is not None and pending_binding_indent != level:
+                reject_pending()
+            if pending_description and "caption" not in pending_bindings:
+                raise TmdlInputError(
+                    f"{source}:{pending_line}: short description binding "
+                    "requires a caption binding."
+                )
             if pending_binding_indent is None or pending_binding_indent == level:
                 obj.translation_bindings.update(pending_bindings)
                 if pending_description and "caption" in pending_bindings:
@@ -188,6 +240,9 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             pending_binding_indent = None
             stack.append((level, obj))
             continue
+        reject_pending()
+        if _BIND_INTENT.search(stripped):
+            raise TmdlInputError(f"{source}:{line_number}: misplaced binding marker.")
         level = _comment_indent(raw_line)
         if level is not None:
             while stack and stack[-1][0] >= level:
@@ -196,6 +251,7 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
         pending_description = False
         pending_binding_indent = None
         # Unsupported TMDL is intentionally ignored; malformed supported syntax is not.
+    reject_pending()
     while stack:
         completed.append(stack.pop()[1])
     return completed

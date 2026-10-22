@@ -381,3 +381,75 @@ W1-DESC-1 records this authorized work without delaying implementation.
 ## Completed Initiatives
 
 None recorded yet.
+
+
+## Initiative: Strict explicit translation bindings (2026-10-22)
+
+**Original intent:** Fix silent binding loss; do not support historical markers;
+document only valid markers; fail generation when an explicit binding is unresolved.
+**Problem evidence:** User observed that an unsupported description directive cleared
+a valid pending caption binding. Parser currently drops pending markers, and translator
+currently falls back when explicit dictionary lookup fails.
+**Complexity:** Tier 2; contained parser/translator/generation/docs change.
+
+### Goals and non-goals
+- REQ-STRICT-GOAL-001: Every explicit binding either translates or yields an actionable error.
+- REQ-STRICT-GOAL-002: Invalid directives identify their source location.
+- REQ-STRICT-GOAL-003: Failed generation leaves output and artifacts untouched.
+- REQ-STRICT-NOGO-001: No historical marker compatibility; user explicitly excluded it.
+- REQ-STRICT-NOGO-002: No change to technical-name defaults; separate concern.
+- REQ-STRICT-NOGO-003: No stricter dictionary requirements for unbound objects.
+
+### Requirements (P0)
+- REQ-STRICT-P0-001: Reject malformed/unsupported bind-like directives and dangling,
+  misplaced, or unresolved short description directives instead of discarding them.
+  Acceptance: parser error includes file and line; valid current syntax remains accepted.
+- REQ-STRICT-P0-002: For every explicitly bound property and requested culture, require
+  a nonblank dictionary result. Missing key, missing culture/property, NULL/empty value,
+  or absent dictionary fails even when source text or existing output is available.
+  Acceptance: error identifies object, property, key, and culture; no fallback masks it.
+- REQ-STRICT-P0-003: Validate before any generated file, coverage report, backup, or other
+  output write, including dry-run and preserved-existing modes.
+  Acceptance: multi-culture failure leaves all existing files unchanged and creates none.
+- REQ-STRICT-P0-004: README documents current supported caption, display-folder and
+  description forms, attachment rules, and strict failure behavior without historical syntax.
+  Acceptance: examples match parser behavior and contain no superseded marker examples.
+
+### Phase: Implement and verify strict binding generation
+**Status:** completed
+**Decision IDs:** DEC-STRICT-001, DEC-STRICT-002
+**Requirements:** REQ-STRICT-P0-001 through REQ-STRICT-P0-004
+**Issues:** Unavailable: `gh auth status` reports an invalid GitHub token; use the scoped
+implementation task below without blocking authorized local work.
+**Definition of Done:** All four P0 acceptance criteria have regression coverage;
+full pytest suite passes; independent CLI demonstration shows valid translations and
+nonzero failures with unchanged output for malformed/unresolved bindings.
+
+### Planned Decisions
+- DEC-STRICT-001: Recognize bind-intended syntax and validate attachment explicitly in
+  the parser, using TmdlInputError with source location. Keep current explicit/short
+  description syntax. Reject rather than reinterpret unsupported directives. Addresses:
+  REQ-STRICT-P0-001/004.
+- DEC-STRICT-002: Require property-specific lookup success for explicit bindings across
+  all requested cultures before commit; source/existing translations never waive this
+  requirement. Preserve current unbound fallback and description dictionary namespace
+  behavior. Addresses: REQ-STRICT-P0-002/003.
+
+**Research gate:** External research skipped: repository code defines this internal
+marker language and existing generation planning already separates planning from writes;
+no technology selection or unfamiliar domain decision is needed.
+**Implementation task:** Extend parser validation, strict dictionary-bound translation
+validation and CLI error handling as required; update README; add parser, translator and
+CLI regression tests; run full tests and independent CLI evidence.
+**Worktree:** `.worktrees/strict-bindings`, branch `fix/strict-bindings`. README and plan
+start from main's current working copies to preserve existing uncommitted documentation.
+
+### Decision Log
+- DEC-STRICT-001: Implemented source-located rejection of invalid, misplaced,
+  dangling and conflicting directives. Addresses REQ-STRICT-P0-001/004.
+- DEC-STRICT-002: Implemented exact property-key resolution for every requested
+  culture before generation writes. Addresses REQ-STRICT-P0-002/003.
+- Verification: independent live CLI verified valid en-US/sv-SE output and
+  invalid/missing binding failures in normal and dry-run modes, with unchanged
+  output trees; 316 pytest tests passed. All four P0s satisfied; no scope drift.
+- Integration authorized by user on 2026-10-22: merge latest fixes into main.

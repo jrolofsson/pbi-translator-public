@@ -85,6 +85,11 @@ class GlobalDictionary:
             return row
         return self.normalized_entries.get(normalize_dictionary_key(source))
 
+    def lookup_exact(self, source: Optional[str], culture: str) -> Optional[str]:
+        """Resolve a complete key, with configured normalization but no prefix fallback."""
+        row = self._row(source)
+        return row.get(culture) if row else None
+
     def lookup(self, source: Optional[str], culture: str) -> Optional[str]:
         row = self._row(source)
         if row and culture in row:

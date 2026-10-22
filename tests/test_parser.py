@@ -56,26 +56,15 @@ class ParserTests(unittest.TestCase):
         )
         self.assertIsNone(workspace.source_description)
 
-    def test_doc_comment_bind_does_not_cross_blank_line(self) -> None:
-        objects = parse_text(
-            "table bpa_results\n"
-            "\t/// {{bind:workspace_caption}}\n"
-            "\n"
-            "\tcolumn workspace_id\n"
-        )
+    def test_doc_comment_bind_cannot_cross_blank_line(self) -> None:
+        with self.assertRaisesRegex(TmdlInputError, "<memory>:2: binding"):
+            parse_text(
+                "table T\n\t/// {{bind:shared}}\n\n\tcolumn C\n"
+            )
 
-        workspace = next(item for item in objects if item.name == "workspace_id")
-        self.assertEqual(workspace.translation_bindings, {})
-
-    def test_mixed_indent_doc_comment_bind_is_allowed(self) -> None:
-        objects = parse_text(
-            "table bpa_results\n"
-            "\t /// {{bind:workspace_caption}}\n"
-            "\tcolumn workspace_id\n"
-        )
-
-        workspace = next(item for item in objects if item.name == "workspace_id")
-        self.assertEqual(workspace.translation_bindings["caption"], "workspace_caption")
+    def test_mixed_indent_doc_comment_bind_fails(self) -> None:
+        with self.assertRaisesRegex(TmdlInputError, "<memory>:2: Mixed tabs and spaces"):
+            parse_text("table T\n\t /// {{bind:shared}}\n\tcolumn C\n")
 
     def test_mixed_indent_supported_object_still_fails(self) -> None:
         with self.assertRaisesRegex(TmdlInputError, "<memory>:2: Mixed tabs and spaces"):

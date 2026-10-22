@@ -13,7 +13,7 @@ from pbi_translator.fabric_dictionary import (
     load_fabric_dictionary,
 )
 from pbi_translator.limits import Limits
-from pbi_translator.parser import parse_text
+from pbi_translator.parser import TmdlInputError, parse_text
 from pbi_translator.translator import translate_object
 
 
@@ -35,12 +35,13 @@ def test_marker_disambiguation():
     ],
 )
 @pytest.mark.parametrize("placement", ["comment", "property"])
-def test_invalid_description_markers_do_not_create_bindings(marker, placement):
+def test_invalid_description_markers_fail(marker, placement):
     if placement == "comment":
         text = f"table T\n\t/// {marker}\n\tcolumn C\n"
     else:
         text = f'table T\n\tcolumn C\n\t\tdescription: "{marker}"\n'
-    assert parse_text(text)[0].translation_bindings == {}
+    with pytest.raises(TmdlInputError, match=r"<memory>:[23]:"):
+        parse_text(text)
 
 
 @pytest.mark.parametrize(
@@ -78,18 +79,21 @@ def test_separate_values_conflicts_provenance_and_missing():
     with pytest.raises(ValueError, match="Conflicting"):
         dictionary.add_description("shared_key", "sv-SE", "Different")
     dictionary.add_translation("shared_key", "en-US", "English caption")
-    assert translate_object(obj, "en-US", dictionary, dictionary_only=True).description is None
+    with pytest.raises(ValueError, match="description.*shared-key.*en-US"):
+        translate_object(obj, "en-US", dictionary, dictionary_only=True)
 
 
-def test_legacy_description_binding_and_source_fallback():
+def test_shared_namespace_description_binding_requires_dictionary_value():
     dictionary = GlobalDictionary()
     dictionary.add_translation("shared", "sv-SE", "Legacy description")
     obj = parse_text('table T\n\tcolumn C\n\t\tdescription: "{{bind_description:shared}}"\n')[0]
     assert translate_object(obj, "sv-SE", dictionary).description == "Legacy description"
     dictionary.configure_descriptions()
-    assert translate_object(obj, "sv-SE", dictionary).description is None
+    with pytest.raises(ValueError, match="description.*shared.*sv-SE"):
+        translate_object(obj, "sv-SE", dictionary)
     obj.source_description = "Original text"
-    assert translate_object(obj, "en-US", dictionary).description == "Original text"
+    with pytest.raises(ValueError, match="description.*shared.*en-US"):
+        translate_object(obj, "en-US", dictionary)
 
 
 def test_csv_explicit_description_headers_and_metadata(tmp_path):
@@ -260,7 +264,10 @@ def test_cli_fabric_description_mapping_reaches_provider(monkeypatch, tmp_path):
     )
     captured = {}
     install_provider(
-        monkeypatch, [("shared", "en-US", "Caption", "Description", "Beskrivning")], captured
+        monkeypatch, [
+            ("shared", "en-US", "Caption", "Description", "Beskrivning"),
+            ("shared", "sv-SE", "Rubrik", "Description", "Beskrivning"),
+        ], captured
     )
     output = tmp_path / "out"
     monkeypatch.setenv("TEST_DESCRIPTION_CONNECTION", "secret")
@@ -343,7 +350,8 @@ def test_short_description_pending_state_cannot_cross_comment_boundaries(separat
     text = (
         "table T\n\t/// {{bind_description}}\n" + separator + "\t/// {{bind:shared}}\n\tcolumn C\n"
     )
-    assert parse_text(text)[0].translation_bindings == {"caption": "shared"}
+    with pytest.raises(TmdlInputError, match=r"<memory>:2:"):
+        parse_text(text)
 
 
 def test_short_description_does_not_leak_to_next_object_or_override_explicit_key():
