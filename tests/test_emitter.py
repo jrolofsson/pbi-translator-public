@@ -19,11 +19,11 @@ def test_encode_value_plain():
 
 
 def test_encode_value_with_colon():
-    assert _encode_value("Revenue: Total") == '"Revenue: Total"'
+    assert _encode_value("Revenue: Total") == "Revenue: Total"
 
 
 def test_encode_value_with_embedded_double_quote():
-    assert _encode_value('Say "hi"') == '"Say ""hi"""'
+    assert _encode_value('Say "hi"') == 'Say "hi"'
 
 
 def test_encode_name_plain():
@@ -50,13 +50,13 @@ def _fixture_inventory() -> ModelInventory:
 def test_emit_sv_se_starts_with_culture_line():
     inv = _fixture_inventory()
     text = emit_culture(inv, "sv-SE")
-    assert text.startswith("culture sv-SE\n")
+    assert text.startswith("cultureInfo sv-SE\n")
 
 
 def test_emit_en_us_starts_with_culture_line():
     inv = _fixture_inventory()
     text = emit_culture(inv, "en-US")
-    assert text.startswith("culture en-US\n")
+    assert text.startswith("cultureInfo en-US\n")
 
 
 def test_emit_has_translations_section():
@@ -75,21 +75,21 @@ def test_emit_sv_sales_table_caption():
     inv = _fixture_inventory()
     text = emit_culture(inv, "sv-SE")
     assert "table Sales" in text
-    assert 'caption: "Försäljning"' in text
+    assert 'caption: Försäljning' in text
 
 
 def test_emit_sv_customer_table():
     inv = _fixture_inventory()
     text = emit_culture(inv, "sv-SE")
     assert "table Customer" in text
-    assert 'caption: "Kund"' in text
+    assert 'caption: Kund' in text
 
 
 def test_emit_sv_sales_amount_measure():
     inv = _fixture_inventory()
     text = emit_culture(inv, "sv-SE")
     assert "measure 'Sales Amount'" in text
-    assert 'caption: "Försäljningsbelopp"' in text
+    assert 'caption: Försäljningsbelopp' in text
 
 
 def test_emit_sv_display_folder_key_measures():
@@ -102,7 +102,7 @@ def test_emit_sv_column_order_date():
     inv = _fixture_inventory()
     text = emit_culture(inv, "sv-SE")
     assert "column 'Order Date'" in text
-    assert 'caption: "Orderdatum"' in text
+    assert 'caption: Orderdatum' in text
 
 
 def test_emit_sv_column_display_folder():
@@ -114,8 +114,8 @@ def test_emit_sv_column_display_folder():
 def test_emit_en_us_preserves_captions():
     inv = _fixture_inventory()
     text = emit_culture(inv, "en-US")
-    assert 'caption: "Sales Amount"' in text
-    assert 'caption: "Sales"' in text
+    assert 'caption: Sales Amount' in text
+    assert 'caption: Sales' in text
 
 
 def test_emit_en_us_preserves_display_folder():
@@ -156,7 +156,7 @@ def test_emit_uses_doc_comment_bind_for_shared_caption(tmp_path):
     text = emit_culture(build_inventory([model, table]), "sv-SE", dictionary)
 
     assert "column workspace_id" in text
-    assert 'caption: "Arbetsyta"' in text
+    assert 'caption: Arbetsyta' in text
     assert "{{bind:" not in text
 
 
@@ -179,7 +179,7 @@ def test_emit_can_preserve_unmapped_technical_caption(tmp_path):
     )
 
     assert "column workspace_id" in text
-    assert 'caption: "workspace_id"' in text
+    assert 'caption: workspace_id' in text
 
 
 # ---------------------------------------------------------------------------
@@ -200,10 +200,10 @@ def test_write_culture_files(tmp_path):
     assert en_path.exists()
 
     sv_text = sv_path.read_text(encoding="utf-8")
-    assert sv_text.startswith("culture sv-SE")
+    assert sv_text.startswith("cultureInfo sv-SE")
 
     en_text = en_path.read_text(encoding="utf-8")
-    assert en_text.startswith("culture en-US")
+    assert en_text.startswith("cultureInfo en-US")
 
 
 def test_write_creates_output_subdirectory(tmp_path):

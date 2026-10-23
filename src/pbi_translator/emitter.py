@@ -1,4 +1,17 @@
-"""Culture rendering, coverage collection, and compatibility write wrapper."""
+"""Culture rendering, coverage collection, and compatibility write wrapper.
+
+@decision DEC-CAPTION-003
+@title Match Microsoft culture declaration and translation layout
+@status accepted
+@rationale Microsoft serialization uses cultureInfo, no interior blank lines, two
+terminal newlines, and omits empty translations. Existing accepted headers survive merges.
+
+@decision DEC-CAPTION-001
+@title Emit only necessary caption quotes in fresh and merged cultures
+@status accepted
+@rationale The shared value encoder preserves complex values while simple captions
+remain stable after Fabric removes unnecessary quotes during sync.
+"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -29,9 +42,9 @@ def _props(
         classification = translated.sources.get(tmdl_name, "missing")
         if coverage and (value is not None or classification == "missing"):
             coverage.add(obj.kind, tmdl_name, classification)
-        if value is None:
+        if value is None or value == "":
             continue
-        encoded = _encode_value(value, always_quote=tmdl_name == "caption")
+        encoded = _encode_value(value)
         lines.append(f"{_TAB * indent}{tmdl_name}: {encoded}")
     return lines
 
@@ -44,7 +57,7 @@ def emit_culture(
     coverage: Coverage | None = None,
     preserve_technical_names: bool = False,
 ) -> str:
-    lines = [f"culture {culture}", f"{_TAB}translations"]
+    lines = [f"cultureInfo {culture}", f"{_TAB}translations"]
     model = inventory.model_obj
     if model is None:
         raise ValueError("A model declaration is required.")
@@ -83,13 +96,16 @@ def emit_culture(
                     *child_prop_lines, *nested, "",
                 ])
         table_prop_lines = _props(table, table_props, 4, coverage)
-        if dictionary_only and not table_prop_lines and not child_lines:
+        if not table_prop_lines and not child_lines:
             continue
         lines.extend([
             f"{_TAB * 3}table {_encode_name(table.name)}",
             *table_prop_lines, "", *child_lines,
         ])
-    text = "\n".join(lines) + "\n"
+    lines = [line for line in lines if line]
+    if len(lines) == 3:  # A model ancestor without any translated properties.
+        lines = lines[:1]
+    text = "\n".join(lines) + "\n\n"
     validate_generated(text, culture)
     return text
 

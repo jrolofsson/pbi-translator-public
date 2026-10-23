@@ -138,6 +138,6 @@ def test_cli_valid_caption_description_and_folder_bindings(tmp_path):
                      "--cultures", "en-US", "sv-SE")
     assert result.returncode == 0, result.stdout + result.stderr
     text = (output / "cultures" / "sv-SE.tmdl").read_text()
-    assert 'caption: "Svenska"' in text
+    assert 'caption: Svenska' in text
     assert "description: Beskrivning" in text
     assert "displayFolder: Mapp" in text

@@ -191,7 +191,7 @@ def test_cli_csv_production_sequence_preserves_source_and_updates_output(tmp_pat
         ("sv-SE", "Rubrik", "Svensk beskrivning"),
     ]:
         text = (output / "cultures" / f"{culture}.tmdl").read_text()
-        assert f'caption: "{caption}"' in text
+        assert f'caption: {caption}' in text
         assert f"description: {description}" in text
     dictionary.write_text(
         dictionary.read_text().replace("English description", "Updated description")

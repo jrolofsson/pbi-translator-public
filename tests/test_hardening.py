@@ -325,7 +325,7 @@ def test_arbitrary_culture_dictionary_e2e(tmp_path):
     ])
     assert code == 0
     text = (output / "cultures" / "fr-FR.tmdl").read_text(encoding="utf-8")
-    assert 'caption: "Ventes"' in text
+    assert 'caption: Ventes' in text
 
 
 def test_dry_run_diff_has_zero_mutation(tmp_path, capsys):
@@ -404,11 +404,11 @@ def test_default_merge_preserves_existing_value(tmp_path):
     assert main(["translate", str(FIXTURE), "--output", str(output), "--cultures", "en-US"]) == 0
     path = output / "cultures" / "en-US.tmdl"
     original = path.read_text(encoding="utf-8").replace(
-        'caption: "Sales Amount"', 'caption: "Manual Sales Caption"'
+        'caption: Sales Amount', 'caption: Manual Sales Caption'
     )
     path.write_text(original, encoding="utf-8")
     assert main(["translate", str(FIXTURE), "--output", str(output), "--cultures", "en-US"]) == 0
-    assert 'caption: "Manual Sales Caption"' in path.read_text(encoding="utf-8")
+    assert 'caption: Manual Sales Caption' in path.read_text(encoding="utf-8")
 
 
 def test_replace_existing_changes_manual_value(tmp_path):
@@ -416,13 +416,13 @@ def test_replace_existing_changes_manual_value(tmp_path):
     main(["translate", str(FIXTURE), "--output", str(output), "--cultures", "en-US"])
     path = output / "cultures" / "en-US.tmdl"
     path.write_text(path.read_text(encoding="utf-8").replace(
-        'caption: "Sales Amount"', 'caption: "Manual"'
+        'caption: Sales Amount', 'caption: Manual'
     ), encoding="utf-8")
     assert main([
         "translate", str(FIXTURE), "--output", str(output),
         "--cultures", "en-US", "--replace-existing",
     ]) == 0
-    assert 'caption: "Sales Amount"' in path.read_text(encoding="utf-8")
+    assert 'caption: Sales Amount' in path.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("replace_existing", [False, True])
@@ -451,10 +451,10 @@ def test_existing_culture_info_header_is_preserved_during_merge(
     generated = plan.files[0].content
     assert generated.startswith("cultureInfo en-US\n\ttranslations\n")
     if replace_existing:
-        assert 'caption: "Sales Amount"' in generated
+        assert 'caption: Sales Amount' in generated
         assert "description: Total sales amount" in generated
     else:
-        assert 'caption: "Existing Amount"' in generated
+        assert 'caption: Existing Amount' in generated
         assert "description: Existing description" in generated
     validate_generated(generated, "en-US")
 
@@ -498,9 +498,9 @@ def test_supported_stale_translations_are_preserved(tmp_path):
     assert main(["translate", str(FIXTURE), "--output", str(output), "--cultures", "en-US"]) == 0
     merged = path.read_text(encoding="utf-8")
     assert "table 'Retired.Table'" in merged
-    assert 'caption: "Retired Manual Caption"' in merged
+    assert 'caption: Retired Manual Caption' in merged
     assert "measure 'Old=Measure'" in merged
-    assert 'caption: "Legacy Measure"' in merged
+    assert 'caption: Legacy Measure' in merged
 
 
 def test_symlink_destination_is_rejected(tmp_path):
@@ -619,9 +619,9 @@ def test_coverage_json_is_deterministic(tmp_path):
     "document",
     [
         "culture en-US\n\ttranslations\n\t\tmodel 'unterminated\n",
-        'culture en-US\n\ttranslations\n\t\tmodel Model\n\t\t\tcaption: "unterminated\n',
+        'culture en-US\n\ttranslations\n\t\tmodel Model\n\t\t\tcaption: "bad"escape"\n',
         "culture en-US\n\ttranslations\n\t\tmodel 'bad'junk\n",
-        'culture en-US\n\ttranslations\n\t\tmodel Model\n\t\t\tdescription: bad"value\n',
+        'culture en-US\n\ttranslations\n\t\tmodel Model\n\t\t\tdescription: "bad"value"\n',
     ],
 )
 def test_generated_validator_rejects_unbalanced_or_non_roundtrippable_quotes(document):

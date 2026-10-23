@@ -453,3 +453,102 @@ start from main's current working copies to preserve existing uncommitted docume
   invalid/missing binding failures in normal and dry-run modes, with unchanged
   output trees; 316 pytest tests passed. All four P0s satisfied; no scope drift.
 - Integration authorized by user on 2026-10-22: merge latest fixes into main.
+
+
+## Initiative: Minimal caption quoting (2026-10-23)
+
+**Original intent:** Captions are always double quoted; Fabric removes unnecessary
+quotes during sync and causes recurring diffs. User explicitly authorized changes
+on main and instructed that no worktrees be used for this task.
+**Problem evidence:** `emitter._props` and `pipeline._render_node` force
+caption quoting, while `tmdl.encode_value` already selects necessary quoting and
+`decode_value` accepts both supported forms. Fabric behavior is user-reported;
+this change does not claim external Fabric format validation.
+**Goals:** Emit simple captions without quotes; preserve escaping and required
+quotes for complex captions; make reruns against normalized output stable.
+**Non-goals:** No binding semantics changes, no new TMDL grammar, no default
+translation-policy changes, and no unrelated normalization.
+
+### Phase: Emit captions with necessary quoting only
+**Status:** completed
+**Decision IDs:** DEC-CAPTION-001
+**Requirements:** REQ-CAPTION-P0-001, REQ-CAPTION-P0-002
+**Issues:** Local authorized task; existing GitHub authentication is unavailable.
+**Definition of Done:**
+- REQ-CAPTION-P0-001: Both fresh emission and merge rendering delegate caption
+  serialization to existing `encode_value` defaults; simple captions are unquoted
+  and values requiring escaping/quoting retain their exact decoded meaning.
+- REQ-CAPTION-P0-002: Regression tests exercise actual CLI generation and rerun
+  with `--replace-existing` against Fabric-style unquoted simple captions; rerun
+  reports unchanged output. Complex captions retain quotes. Relevant tests and
+  full suite pass, and independent verification presents CLI evidence.
+
+### Planned Decisions
+- DEC-CAPTION-001: Remove caption-specific `always_quote` from emitter and merge
+  renderer, reusing the established common encoder rather than adding formatting
+  heuristics or postprocessing. Both paths must agree to prevent rerun diffs.
+  Addresses: REQ-CAPTION-P0-001, REQ-CAPTION-P0-002.
+
+**Research gate:** External research skipped: this is a narrow internal serializer
+change, supported by local encoder/decoder behavior and the user's sync evidence;
+no external specification assertion or technology choice is required.
+**Implementation task:** Update both renderers; revise affected golden assertions
+and fixtures only as needed; add meaningful quoting and real CLI stability
+regressions; run full suite and independent verification.
+**Branch strategy:** Work directly on main per the user's explicit override;
+preserve existing uncommitted changes. No commit or merge is authorized here.
+
+### Decision Log
+<!-- Record completion after independent verification. -->
+
+
+### Amendment: Microsoft TMDL canonical compliance (2026-10-23)
+
+**Scope extension authorized by user:** Validate generated output against Microsoft
+recommended TMDL. Official `Microsoft.AnalysisServices` 19.118.3 harness evidence:
+`tmp/microsoft-tmdl-validation/verification-report.md`, `boundary-output.txt`, and
+original/generated versus reserialized artifacts. These results supersede the
+previous assumption that all existing encoder quoting rules should remain.
+
+**DEC-CAPTION-002:** Match observed official text serialization: quote values only
+for leading/trailing whitespace or when both first and last characters are double
+quotes (including the one-double-quote value). Emit colons, internal quotes, and
+unmatched edge quotes raw. Decode quoted wrappers only when both boundaries match;
+accept those valid raw forms, including in source properties (remove the parser's
+starts-with-quote-only rejection). Escape wrapped double quotes correctly. Reject
+CR/LF in text properties before any writes: the existing literal-newline encoding
+fails official parsing. Validate exact decoded TOM values at boundary cases.
+
+**DEC-CAPTION-003:** Fresh output uses canonical `cultureInfo`; continue accepting
+both header forms and preserving the existing header during merge. Match official
+layout: no interior blank lines, exactly two terminal newlines, and omit empty TOM
+translations. Apply these rules consistently to emission and merge rendering.
+
+**Additional acceptance (REQ-CAPTION-P0-003):** Update regression expectations and
+README to reflect supported one-line values and canonical output. Demonstrate
+actual official serialization → CLI rerun → official serialization with no diff,
+and assert exact TOM values for colon, internal/boundary quotes, whitespace, empty
+values, and rejected CR/LF; full suite passes. Investigate any remaining serializer
+normalization using harness evidence before declaring sync stability.
+**Research:** Official SDK execution and Microsoft documentation already supplied
+by the parent/tester provide sufficient primary evidence; no further research
+needed. Continue on main, preserving user edits; no worktrees or commits.
+
+
+### Completion evidence: Minimal caption quoting (2026-10-23)
+
+- DEC-CAPTION-001: Both rendering paths use common minimal-value encoding;
+  caption-specific forced quoting removed.
+- DEC-CAPTION-002: Official boundary quoting/decoding rules implemented; exact
+  TOM values verified and CR/LF rejected before writes.
+- DEC-CAPTION-003: Fresh canonical cultureInfo header, preserved existing accepted
+  headers, canonical spacing/endings, and empty-translation omission verified.
+- Independent official SDK 19.118.3 verification: PASS. Fresh en-US/sv-SE output
+  byte-identical to official serialization; 16 TOM translations across all object
+  kinds and nine boundary captions exact. Official → CLI preserve/replace/dry-diff
+  → official leaves bytes and semantics unchanged. Empty header has zero
+  translations and exact output. Four LF/CR normal/dry failures exit 6 without
+  output mutations. Evidence: `tmp/microsoft-tmdl-validation/verification-report.md`.
+- Full Python suite: 356 passed in 2.58s. Cached Ruff 0.9.5: all checks passed.
+  Mypy/Bandit unavailable; Fabric service not called. REQ-CAPTION-P0-001 through
+  REQ-CAPTION-P0-003 satisfied under the independent official SDK verification.

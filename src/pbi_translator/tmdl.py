@@ -1,4 +1,12 @@
-"""Canonical TMDL encoders and strict local structural validator."""
+"""Canonical TMDL encoders and strict local structural validator.
+
+@decision DEC-CAPTION-002
+@title Match Microsoft TOM single-line text quoting and decoding
+@status accepted
+@rationale Official Microsoft.AnalysisServices 19.118.3 roundtrips whitespace and
+paired edge quotes with wrappers, but leaves colons and unmatched quotes raw.
+Literal line breaks fail official reparse, so reject them before generation writes.
+"""
 from __future__ import annotations
 
 import re
@@ -18,14 +26,13 @@ def encode_name(name: str) -> str:
 
 
 def encode_value(value: str, *, always_quote: bool = False) -> str:
-    if _CONTROL.search(value):
-        raise ValueError("TMDL property values cannot contain control characters.")
+    if _CONTROL.search(value) or "\r" in value or "\n" in value:
+        raise ValueError("TMDL property values cannot contain control characters or line breaks.")
     quote = (
-        always_quote or value != value.strip() or value == "" or ":" in value
-        or '"' in value or "\n" in value or "\r" in value
+        always_quote or value != value.strip() or value == ""
+        or (value.startswith('"') and value.endswith('"'))
     )
-    normalized = value.replace("\r\n", "\n").replace("\r", "\n")
-    return '"' + normalized.replace('"', '""') + '"' if quote else normalized
+    return '"' + value.replace('"', '""') + '"' if quote else value
 
 
 def _decode_quoted(raw: str, quote: str, label: str) -> str:
@@ -62,13 +69,15 @@ def decode_name(raw: str) -> str:
 
 
 def decode_value(raw: str, *, always_quote: bool = False) -> str:
+    if "\r" in raw or "\n" in raw or _CONTROL.search(raw):
+        raise ValueError("Invalid TMDL property value: control characters or line breaks.")
     raw = raw.strip()
-    if raw.startswith('"'):
+    if len(raw) >= 2 and raw.startswith('"') and raw.endswith('"'):
         value = _decode_quoted(raw, '"', "TMDL property value")
         if encode_value(value, always_quote=True) != raw:
             raise ValueError("TMDL property value is not canonically round-trippable.")
         return value
-    if '"' in raw or "\r" in raw or "\n" in raw or _CONTROL.search(raw):
+    if "\r" in raw or "\n" in raw or _CONTROL.search(raw):
         raise ValueError("Invalid unquoted TMDL property value.")
     if encode_value(raw) != raw:
         raise ValueError("TMDL property value requires quoting.")
@@ -91,6 +100,8 @@ def validate_generated(text: str, culture: str) -> None:
         raise ValueError("Generated TMDL contains NUL.")
     lines = text.splitlines()
     culture_declaration_keyword(text, culture)
+    if all(not line.strip() for line in lines[1:]):
+        return
     if len(lines) < 2 or lines[1] != "\ttranslations":
         raise ValueError("Generated TMDL is missing the translations block.")
     seen: set[tuple[str, ...]] = set()

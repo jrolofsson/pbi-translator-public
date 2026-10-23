@@ -153,8 +153,6 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
             if not stack:
                 raise TmdlInputError(f"{source}:{line_number}: property outside an object.")
             value_raw = prop.group(2)
-            if value_raw.startswith('"') and not value_raw.endswith('"'):
-                raise TmdlInputError(f"{source}:{line_number}: unterminated quoted property.")
             value = decode_value(value_raw)
             obj = stack[-1][1]
             binding = _parse_bind_marker(value)

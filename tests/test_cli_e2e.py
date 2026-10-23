@@ -29,16 +29,16 @@ def test_translate_command_generates_both_culture_files():
         sv_text = sv_file.read_text(encoding="utf-8")
         en_text = en_file.read_text(encoding="utf-8")
 
-        assert "culture sv-SE" in sv_text
-        assert "culture en-US" in en_text
+        assert "cultureInfo sv-SE" in sv_text
+        assert "cultureInfo en-US" in en_text
 
         # Swedish: known translations present
-        assert 'caption: "Försäljning"' in sv_text
-        assert 'caption: "Försäljningsbelopp"' in sv_text
+        assert 'caption: Försäljning' in sv_text
+        assert 'caption: Försäljningsbelopp' in sv_text
 
         # English: source text preserved
-        assert 'caption: "Sales"' in en_text
-        assert 'caption: "Sales Amount"' in en_text
+        assert 'caption: Sales' in en_text
+        assert 'caption: Sales Amount' in en_text
 
         # Source files must not have been modified
         assert original_model == (FIXTURE_ROOT / "model.tmdl").read_text(encoding="utf-8")
@@ -105,9 +105,9 @@ def test_translate_command_applies_global_dictionary_csv():
 
         sv_text = (tmp_path / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
         en_text = (tmp_path / "out" / "cultures" / "en-US.tmdl").read_text(encoding="utf-8")
-        assert 'caption: "Omsättning special"' in sv_text
+        assert 'caption: Omsättning special' in sv_text
         assert "displayFolder: Strategiska mått" in sv_text
-        assert 'caption: "Revenue"' in en_text
+        assert 'caption: Revenue' in en_text
         assert "displayFolder: Core Metrics" in en_text
 
 
@@ -141,7 +141,7 @@ def test_translate_command_normalizes_dictionary_separator_variations():
         assert exit_code == 0
 
         sv_text = (tmp_path / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
-        assert 'caption: "Entitetsniva 1"' in sv_text
+        assert 'caption: Entitetsniva 1' in sv_text
 
 
 def test_translate_dictionary_only_emits_only_dictionary_backed_items():
@@ -168,10 +168,10 @@ def test_translate_dictionary_only_emits_only_dictionary_backed_items():
         sv_text = (tmp_path / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
         assert "table Sales" in sv_text
         assert "table Customer" not in sv_text
-        assert 'caption: "Omsättning special"' in sv_text
+        assert 'caption: Omsättning special' in sv_text
         assert "displayFolder: Strategiska mått" in sv_text
-        assert 'caption: "Försäljning"' not in sv_text
-        assert 'caption: "Total kostnad"' not in sv_text
+        assert 'caption: Försäljning' not in sv_text
+        assert 'caption: Total kostnad' not in sv_text
 
 
 def test_translate_dictionary_only_with_normalized_matching_emits_matched_item():
@@ -205,7 +205,7 @@ def test_translate_dictionary_only_with_normalized_matching_emits_matched_item()
         assert exit_code == 0
 
         sv_text = (tmp_path / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
-        assert 'caption: "Entitetsniva 1"' in sv_text
+        assert 'caption: Entitetsniva 1' in sv_text
         assert "column entity_level1" in sv_text
 
 
@@ -241,7 +241,7 @@ def test_translate_dictionary_prefix_replace_preserves_suffix():
         assert exit_code == 0
 
         sv_text = (tmp_path / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
-        assert 'caption: "Entitetsniva 1_code_description"' in sv_text
+        assert 'caption: Entitetsniva 1_code_description' in sv_text
         assert "column entitylevel1_code_description" in sv_text
 
 
@@ -277,7 +277,7 @@ def test_translate_command_applies_fabric_dictionary(monkeypatch):
         assert exit_code == 0
 
         sv_text = (Path(tmp_dir) / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
-        assert 'caption: "Omsättning från lakehouse"' in sv_text
+        assert 'caption: Omsättning från lakehouse' in sv_text
         assert "displayFolder: Lakehouse-mått" in sv_text
         assert captured["config"].table == "dbo.translation_dictionary"
         assert captured["config"].client_id == "client-id"
@@ -315,12 +315,12 @@ def test_fabric_replace_existing_refreshes_dictionary_on_every_run(monkeypatch, 
 
     assert main(arguments) == 0
     culture = output / "cultures" / "sv-SE.tmdl"
-    assert 'caption: "Gammalt värde"' in culture.read_text(encoding="utf-8")
+    assert 'caption: Gammalt värde' in culture.read_text(encoding="utf-8")
 
     assert main(arguments) == 0
     refreshed = culture.read_text(encoding="utf-8")
-    assert 'caption: "Nytt värde"' in refreshed
-    assert 'caption: "Gammalt värde"' not in refreshed
+    assert 'caption: Nytt värde' in refreshed
+    assert 'caption: Gammalt värde' not in refreshed
     assert queries == [
         ("dbo.translation_dictionary", ("sv-SE",)),
         ("dbo.translation_dictionary", ("sv-SE",)),
@@ -369,7 +369,7 @@ def test_translate_command_applies_wide_fabric_dictionary(monkeypatch):
         assert exit_code == 0
 
         sv_text = (Path(tmp_dir) / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
-        assert 'caption: "Entitetsniva 1"' in sv_text
+        assert 'caption: Entitetsniva 1' in sv_text
         assert captured["config"].source_column == "source_field"
         assert captured["config"].culture_columns == {"sv-SE": "sv", "en-US": "en"}
         assert captured["config"].active_column == "is_active"
@@ -450,7 +450,7 @@ def test_translate_preserve_technical_names_keeps_unmapped_caption(tmp_path):
 
     assert exit_code == 0
     text = (output / "cultures" / "en-US.tmdl").read_text(encoding="utf-8")
-    assert 'caption: "workspace_id"' in text
+    assert 'caption: workspace_id' in text
 
 
 def test_translate_single_culture():
@@ -510,7 +510,7 @@ def test_translate_csv_skips_inactive_rows(tmp_path):
 
     assert exit_code == 0
     sv_text = (tmp_path / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
-    assert 'caption: "Omsättning special"' not in sv_text
+    assert 'caption: Omsättning special' not in sv_text
 
 
 def test_translate_rejects_csv_and_fabric_together(tmp_path):

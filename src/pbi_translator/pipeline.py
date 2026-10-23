@@ -229,15 +229,22 @@ def _iter_properties(node: _Node):
         yield from _iter_properties(child)
 
 
+def _has_translations(node: _Node) -> bool:
+    """Keep only ancestors that lead to nonempty TOM translations."""
+    return any(node.properties.values()) or any(_has_translations(child) for child in node.children)
+
+
 def _render_node(node: _Node, lines: list[str]) -> None:
+    if not any(node.properties.values()) and not any(_has_translations(c) for c in node.children):
+        return
     prefix = "\t" * node.indent
     lines.append(f"{prefix}{node.kind} {encode_name(node.name)}")
     for name in ("caption", "description", "displayFolder"):
-        if name in node.properties:
+        if name in node.properties and node.properties[name] != "":
             property_prefix = "\t" * (node.indent + 1)
             lines.append(
                 f"{property_prefix}{name}: "
-                f"{encode_value(node.properties[name], always_quote=name == 'caption')}"
+                f"{encode_value(node.properties[name])}"
             )
     if node.properties:
         lines.append("")
@@ -251,9 +258,10 @@ def _render_document(
     lines = [f"{declaration_keyword} {culture}", "\ttranslations"]
     for root in roots:
         _render_node(root, lines)
-    while lines and lines[-1] == "":
-        lines.pop()
-    result = "\n".join(lines) + "\n"
+    lines = [line for line in lines if line]
+    if len(lines) == 2:
+        lines = lines[:1]
+    result = "\n".join(lines) + "\n\n"
     validate_generated(result, culture)
     return result
 

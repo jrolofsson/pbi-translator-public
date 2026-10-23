@@ -98,8 +98,16 @@ The generated culture file uses the dictionary value:
 
 ```tmdl
 column workspace_id
-    caption: "Arbetsyta"
+    caption: Arbetsyta
 ```
+
+Generated cultures use `cultureInfo` and Microsoft's compact translation layout.
+Ordinary captions, colons (`Revenue: net`), internal double quotes and unmatched
+edge quotes are emitted without wrappers. Leading/trailing whitespace and values
+whose first and last characters are double quotes require quoted wrappers; embedded
+quotes inside wrappers are doubled. Existing quoted captions remain readable.
+Empty translations are omitted. Text properties must fit on one line: carriage
+returns, line feeds and unsupported control characters fail before output writes.
 
 You can also write the marker as metadata:
 
