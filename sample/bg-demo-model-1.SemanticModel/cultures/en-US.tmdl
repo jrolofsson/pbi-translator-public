@@ -1,0 +1,21 @@
+culture en-US
+	translations
+		model Model
+			caption: "Model"
+
+			table demo-for-semantic-model
+				caption: "Demo For Semantic Model"
+
+				column id
+					caption: "Id"
+
+				column accounting_responisble
+					caption: "Head of Unit"
+
+				column org_concept_1
+					caption: "Unit"
+					description: Defines a unit a KTH
+
+				column org_concept_2
+					caption: "Division"
+					description: Defines a division at KTH

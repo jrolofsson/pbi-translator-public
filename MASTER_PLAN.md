@@ -4,6 +4,17 @@ This is the living record of product initiatives for `pbi-translator`.
 
 ## Active Initiatives
 
+### Amendment: Explicit semantic-model pipeline scope (2026-10-19)
+
+User authorizes an optional `semanticModels` object-list parameter in the shared
+stage and both consumers, overriding REQ-NOGO-003 / DEC-PIPELINE-005 only for
+explicitly configured runs. Empty lists retain discovery of all models. Entries
+are exact repository-relative `.SemanticModel` directory paths; invalid paths
+fail before translation. Translation and staging use the same selected list.
+Document the interface and verify selection, defaults, spaces, and invalid paths
+with executable pipeline-script tests. Work occurs in the current checkout as
+explicitly requested; no worktree or commit is authorized.
+
 ### Fabric SQL-backed Azure translation pipeline
 
 **Status:** Implementation and safe diagnostics complete; independent pipeline

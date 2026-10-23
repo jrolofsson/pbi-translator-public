@@ -334,6 +334,9 @@ extends:
   parameters:
     pythonVersion: "3.12"
     cultures: "sv-SE en-US"
+    semanticModels:
+      - Sales.SemanticModel
+      - Models/Finance.SemanticModel
 ```
 
 Pin `ref` to a reviewed release tag or 40-character commit SHA. Avoid a moving
@@ -396,8 +399,14 @@ changes on `dev` and excludes generated `translation/*` branches. Updating the
 Fabric dictionary or its upstream glossary does **not** by itself start this
 pipeline. To refresh translations after a glossary change, either queue the
 pipeline manually or commit a relevant semantic-model change to `dev`. A
-qualifying run intentionally regenerates every `.SemanticModel` folder in the
-consumer using current Fabric rows and `--replace-existing`.
+qualifying run regenerates the selected models using current Fabric rows and
+`--replace-existing`. Set the consumer's `semanticModels` parameter default to a
+list of exact repository-relative `.SemanticModel` directory paths (spaces are
+supported), or override it when queuing a run. The default `[]` includes every
+model for compatibility. Invalid or missing paths fail before translation;
+wildcards, absolute paths, and paths outside the repository are unsupported.
+Only selected models' culture files are staged. This run scope is independent
+of CI path filters; narrow those separately if needed.
 
 Generated files are pushed to `translation/<build-id>` and proposed through a
 pull request to the triggering branch. Merge that PR before the refreshed

@@ -1,0 +1,21 @@
+culture sv-SE
+	translations
+		model Model
+			caption: "Modell"
+
+			table demo-for-semantic-model
+				caption: "Demo For Semantic Model"
+
+				column id
+					caption: "ID"
+
+				column accounting_responisble
+					caption: "Enhetschef"
+
+				column org_concept_1
+					caption: "Enhet"
+					description: Avser en enhet på KTH
+
+				column org_concept_2
+					caption: "Avdelning"
+					description: Avser en avdelning på KTH

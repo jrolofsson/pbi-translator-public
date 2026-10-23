@@ -1,6 +1,13 @@
 """Static contracts for the distributable Azure Pipelines template and consumer."""
 
+import json
+import os
+import shutil
+import subprocess
+import textwrap
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSUMER = ROOT / ".azure" / "azure-pipelines.semanticmodel-translations.yml"
@@ -117,3 +124,79 @@ def test_description_mapping_is_optional_and_runtime_bound():
     assert 'if [ -n "${FABRIC_DESCRIPTION_COLUMNS:-}" ]; then' in template
     assert 'fabric_args+=(--fabric-description-columns "${description_column_args[@]}")' in template
     assert "require_config fabricDescriptionColumns" not in template
+
+
+def test_model_scope_parameter_is_forwarded_by_both_consumers():
+    for path in (CONSUMER, EXAMPLE):
+        consumer = path.read_text(encoding="utf-8")
+        assert "name: semanticModels" in consumer
+        assert "default: []" in consumer
+        assert "semanticModels: ${{ parameters.semanticModels }}" in consumer
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert "SEMANTIC_MODELS_JSON: ${{ convertToJson(parameters.semanticModels) }}" in template
+
+
+@pytest.mark.parametrize(
+    ("selection", "expected", "success"),
+    [
+        ([], ["./Other.SemanticModel", "./nested/Sales model.SemanticModel"], True),
+        (["nested/Sales model.SemanticModel"], ["./nested/Sales model.SemanticModel"], True),
+        (["Other.SemanticModel", "Other.SemanticModel"], ["./Other.SemanticModel"], True),
+        (["Missing.SemanticModel"], [], False),
+        (["../Outside.SemanticModel"], [], False),
+        (["/Outside.SemanticModel"], [], False),
+        (["nested"], [], False),
+        ("Other.SemanticModel", [], False),
+        ([123], [], False),
+        (["escape.SemanticModel"], [], False),
+    ],
+)
+def test_pipeline_executes_only_selected_models(tmp_path, selection, expected, success):
+    """Execute the actual generation Bash with a logging translator and Git stub."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for model in ("Other.SemanticModel", "nested/Sales model.SemanticModel"):
+        (repo / model / "definition/cultures").mkdir(parents=True)
+    outside = tmp_path / "Outside.SemanticModel"
+    outside.mkdir()
+    if selection == ["escape.SemanticModel"]:
+        (repo / "escape.SemanticModel").symlink_to(outside, target_is_directory=True)
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    for name, body in {
+        "git": 'printf "git %s\\n" "$*" >> "$CALL_LOG"',
+        "pbi-translator": 'printf "%s\\n" "$2" >> "$MODEL_LOG"',
+    }.items():
+        executable = binaries / name
+        executable.write_text("#!/bin/bash\n" + body + "\n", encoding="utf-8")
+        executable.chmod(0o755)
+    template = TEMPLATE.read_text(encoding="utf-8")
+    script = template.split("          - bash: |\n")[3].split("            displayName:")[0]
+    script = textwrap.dedent(script)
+    environment = dict(os.environ)
+    environment.update({
+        "PATH": str(binaries) + os.pathsep + os.environ["PATH"],
+        "BUILD_SOURCEBRANCH": "refs/heads/dev", "BUILD_BUILDID": "42",
+        "SEMANTIC_MODELS_JSON": json.dumps(selection), "CULTURES": "sv-SE en-US",
+        "CALL_LOG": str(tmp_path / "git.log"), "MODEL_LOG": str(tmp_path / "models.log"),
+    })
+    for name in ("FABRIC_SERVER", "FABRIC_DATABASE", "FABRIC_TABLE", "FABRIC_CLIENT_ID",
+                 "FABRIC_SOURCE_COLUMN", "FABRIC_CULTURE_COLUMN", "FABRIC_TRANSLATION_COLUMN",
+                 "PBI_TRANSLATOR_FABRIC_CLIENT_SECRET"):
+        environment[name] = "configured"
+    bash = shutil.which("bash")
+    assert bash is not None
+    result = subprocess.run(  # noqa: S603 - execute the repository pipeline script.
+        [bash, "-c", script], cwd=repo, env=environment, capture_output=True, text=True,
+    )
+    assert (result.returncode == 0) is success, result.stderr
+    model_log = tmp_path / "models.log"
+    assert (model_log.read_text().splitlines() if model_log.exists() else []) == expected
+    git_log = tmp_path / "git.log"
+    calls = git_log.read_text().splitlines() if git_log.exists() else []
+    assert [call for call in calls if call.startswith("git add ")] == [
+        f"git add -- {model}/definition/cultures" for model in expected
+    ]
+    if not success:
+        assert calls == []
+        assert "semanticModels" in result.stderr
