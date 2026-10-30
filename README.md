@@ -109,6 +109,13 @@ quotes inside wrappers are doubled. Existing quoted captions remain readable.
 Empty translations are omitted. Text properties must fit on one line: carriage
 returns, line feeds and unsupported control characters fail before output writes.
 
+**Fix for upstream ignoring case-only column captions:** when a column name and
+caption differ only by letter case, the generator appends one ASCII space and
+quotes the caption. For example, column `customer` with caption `Customer` emits
+`caption: "Customer "`. This also applies to captions preserved during a merge;
+repeated runs do not add more spaces. Exact matches and other properties or
+object kinds keep their existing serialization.
+
 You can also write the marker as metadata:
 
 ```tmdl

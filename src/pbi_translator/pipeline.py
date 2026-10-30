@@ -29,7 +29,7 @@ from .tmdl import (
     decode_name,
     decode_value,
     encode_name,
-    encode_value,
+    encode_property,
     validate_generated,
 )
 
@@ -244,7 +244,7 @@ def _render_node(node: _Node, lines: list[str]) -> None:
             property_prefix = "\t" * (node.indent + 1)
             lines.append(
                 f"{property_prefix}{name}: "
-                f"{encode_value(node.properties[name])}"
+                f"{encode_property(node.kind, node.name, name, node.properties[name])}"
             )
     if node.properties:
         lines.append("")

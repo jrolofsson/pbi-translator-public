@@ -6,6 +6,12 @@
 @rationale Official Microsoft.AnalysisServices 19.118.3 roundtrips whitespace and
 paired edge quotes with wrappers, but leaves colons and unmatched quotes raw.
 Literal line breaks fail official reparse, so reject them before generation writes.
+
+@decision DEC-CAPTION-004
+@title Fix upstream ignoring column captions that differ only by case
+@status accepted
+@rationale Append one space and quote case-only column captions at serialization,
+including preserved merge values, without altering dictionary or translation data.
 """
 from __future__ import annotations
 
@@ -33,6 +39,18 @@ def encode_value(value: str, *, always_quote: bool = False) -> str:
         or (value.startswith('"') and value.endswith('"'))
     )
     return '"' + value.replace('"', '""') + '"' if quote else value
+
+
+def encode_property(kind: str, object_name: str, property_name: str, value: str) -> str:
+    """Encode fresh or merged properties with the upstream case-only caption fix."""
+    if (
+        kind == "column" and property_name == "caption"
+        and value != object_name and value.casefold() == object_name.casefold()
+    ):
+        # Fix: upstream ignores column captions differing only by letter case.
+        # A trailing ASCII space makes the value distinct and forces quoted TMDL.
+        return encode_value(value + " ", always_quote=True)
+    return encode_value(value)
 
 
 def _decode_quoted(raw: str, quote: str, label: str) -> str:

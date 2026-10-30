@@ -4,6 +4,41 @@ This is the living record of product initiatives for `pbi-translator`.
 
 ## Active Initiatives
 
+### Fix: Upstream ignores column captions that differ only by case (2026-10-30)
+
+**Status:** Implemented and independently verified locally. Live upstream
+acceptance remains untested; the full suite retains 13 pre-existing Azure
+pipeline failures unrelated to this fix.
+
+When a translated column caption differs from its technical column name only
+by letter case, upstream ignores the caption. Append one trailing ASCII space
+and serialize the caption in double quotes so that the intended casing survives.
+For example, column `customer` with caption `Customer` emits
+`caption: "Customer "`.
+
+Acceptance criteria:
+
+- Apply this specific workaround only to column captions whose value differs
+  from the column name but compares equal without case; leave exact matches,
+  unrelated translations, other object kinds, and other properties unchanged.
+- Preserve the trailing space and required quotes in fresh output and during
+  existing-culture merges and replacement; repeated generation adds no spaces.
+- Mark the implementation explicitly as a fix for this upstream case-only
+  column-caption issue and document the output behavior.
+- Cover both casing directions, mixed case, existing whitespace, and quoted
+  names/captions with regression tests, plus a live CLI rerun demonstration.
+
+Decision log:
+
+- DEC-CAPTION-004: Apply the workaround through shared property serialization
+  for fresh emission and merge rendering, keeping dictionary values and
+  translation lookup unchanged. This also fixes unpadded captions preserved
+  from existing cultures; the TMDL value encoder quotes the trailing whitespace.
+- Use an isolated worktree; keep all existing initiatives intact. Referenced
+  global planner/dispatch documents are absent in this environment. GitHub issue
+  linkage is unavailable at planning time; this record supplies the scoped
+  implementation contract without inventing an issue identifier.
+
 ### Amendment: Explicit semantic-model pipeline scope (2026-10-19)
 
 User authorizes an optional `semanticModels` object-list parameter in the shared

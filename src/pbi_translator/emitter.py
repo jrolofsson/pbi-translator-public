@@ -20,8 +20,8 @@ from typing import Optional
 from .dictionary import GlobalDictionary
 from .models import Coverage, ModelInventory, TranslatableObject, TranslatedProperties
 from .tmdl import encode_name as _encode_name
-from .tmdl import encode_value as _encode_value
-from .tmdl import validate_generated
+from .tmdl import encode_property, validate_generated
+from .tmdl import encode_value as _encode_value  # noqa: F401 - compatibility export
 from .translator import SUPPORTED_CULTURES, translate_object
 
 _TAB = "\t"
@@ -44,7 +44,7 @@ def _props(
             coverage.add(obj.kind, tmdl_name, classification)
         if value is None or value == "":
             continue
-        encoded = _encode_value(value)
+        encoded = encode_property(obj.kind, obj.name, tmdl_name, value)
         lines.append(f"{_TAB * indent}{tmdl_name}: {encoded}")
     return lines
 
