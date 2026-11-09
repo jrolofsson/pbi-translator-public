@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import platform
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Iterable, Literal
 
@@ -76,6 +77,23 @@ def _extract_sqlstate(exc: BaseException) -> str | None:
     if not isinstance(candidate, str) or _SQLSTATE.fullmatch(candidate) is None:
         return None
     return candidate
+
+
+def _connect_with_retry(pyodbc, connection_string: str, timeout: int):
+    """Retry transient connection failures three times with exponential delays."""
+
+    for attempt in range(4):
+        try:
+            return pyodbc.connect(connection_string, timeout=timeout)
+        except Exception as exc:
+            state = _extract_sqlstate(exc)
+            transient = state is not None and (
+                state.startswith("08") or state in {"HYT00", "HYT01"}
+            )
+            if attempt == 3 or not transient:
+                raise
+            time.sleep(2**attempt)
+    raise AssertionError("unreachable")
 
 
 def _provider_failure_message(
@@ -247,7 +265,7 @@ def load_fabric_dictionary(
     description_rows: dict[tuple[str, str, str], set[str | None]] = {}
     phase: Literal["connect", "query"] = "connect"
     try:
-        with pyodbc.connect(connection_string, timeout=config.timeout) as connection:
+        with _connect_with_retry(pyodbc, connection_string, config.timeout) as connection:
             phase = "query"
             cursor = connection.cursor()
             if wide:

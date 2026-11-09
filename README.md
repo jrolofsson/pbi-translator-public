@@ -437,6 +437,11 @@ Fabric provider failures identify only the operation phase (`connect` or
 Raw ODBC messages and configured endpoint, database, table, client, and secret
 values are intentionally omitted.
 
+Transient connection failures (`08xxx`, `HYT00`, or `HYT01`) are retried up
+to three times after the initial attempt, with delays of 1, 2, and 4 seconds.
+Each attempt uses the configured connection timeout (30 seconds by default).
+Other connection failures and query failures are not retried.
+
 - `IM002` or `IM003`: install or register Microsoft ODBC Driver 18.
 - `08xxx`, `HYT00`, or `HYT01`: check DNS, endpoint reachability, firewall
   rules, and timeout settings.

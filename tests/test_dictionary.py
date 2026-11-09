@@ -292,6 +292,68 @@ def test_connect_failure_traceback_and_config_repr_are_fully_redacted(monkeypatc
         assert sentinel not in repr(config)
 
 
+@pytest.mark.parametrize("failures", [0, 1, 3, 4])
+def test_transient_connection_retries_with_exponential_backoff(monkeypatch, failures):
+    calls = []
+    delays = []
+
+    class Cursor:
+        def execute(self, *args):
+            return self
+
+        def fetchmany(self, size):
+            return []
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def cursor(self):
+            return Cursor()
+
+    def connect(connection_string, timeout):
+        calls.append((connection_string, timeout))
+        if len(calls) <= failures:
+            raise RuntimeError("08S01", "SENTINEL_SECRET")
+        return Connection()
+
+    monkeypatch.setitem(__import__("sys").modules, "pyodbc", SimpleNamespace(connect=connect))
+    monkeypatch.setattr("pbi_translator.fabric_dictionary.time.sleep", delays.append)
+    config = FabricDictionaryConfig(connection_string=SecretValue("secret"), table="dictionary")
+    if failures == 4:
+        with pytest.raises(RuntimeError, match="Fabric SQL connect failed") as captured:
+            load_fabric_dictionary(config, ["sv-SE"])
+        assert "SENTINEL_SECRET" not in str(captured.value)
+    else:
+        load_fabric_dictionary(config, ["sv-SE"])
+    assert len(calls) == min(failures + 1, 4)
+    assert all(call == ("secret", 30) for call in calls)
+    assert delays == [1, 2, 4][:min(failures, 3)]
+
+
+@pytest.mark.parametrize("state", ["28000", "IM002", "bad state", "HYT02"])
+def test_nontransient_connection_failure_is_not_retried(monkeypatch, state):
+    calls = []
+
+    def connect(*args, **kwargs):
+        calls.append(1)
+        raise RuntimeError(state, "failure")
+
+    monkeypatch.setitem(__import__("sys").modules, "pyodbc", SimpleNamespace(connect=connect))
+    monkeypatch.setattr(
+        "pbi_translator.fabric_dictionary.time.sleep", lambda _: pytest.fail("slept")
+    )
+    with pytest.raises(RuntimeError, match="Fabric SQL connect failed"):
+        load_fabric_dictionary(
+            FabricDictionaryConfig(connection_string=SecretValue("secret"), table="dictionary"),
+            ["sv-SE"],
+        )
+    assert len(calls) == 1
+
+
 def test_execute_failure_is_query_phase_and_redacts_raw_error(monkeypatch):
     sentinel = "SENTINEL_EXECUTE_MESSAGE"
 
