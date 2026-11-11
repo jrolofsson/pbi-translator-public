@@ -36,6 +36,10 @@ _DESCRIPTION_BIND = re.compile(
     r"^\{\{\s*bind_description\s*:\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*\}\}$",
     re.I,
 )
+_DISPLAY_FOLDER_BIND = re.compile(
+    r"^\{\{\s*bind_display_folder\s*:\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*\}\}$",
+    re.I,
+)
 _SHORT_DESCRIPTION_BIND = re.compile(r"^\{\{\s*bind_description\s*\}\}$", re.I)
 _BIND_INTENT = re.compile(r"\{\{\s*bind", re.I)
 _BIND_PROPERTIES = {
@@ -64,6 +68,9 @@ def _comment_indent(line: str) -> int | None:
 
 def _parse_bind_marker(text: str) -> tuple[str, str] | None:
     """Resolve explicit keyed markers without interpreting caption keys as properties."""
+    folder = _DISPLAY_FOLDER_BIND.fullmatch(text.strip())
+    if folder is not None:
+        return "displayFolder", folder.group(1).strip()
     description = _DESCRIPTION_BIND.fullmatch(text.strip())
     if description is not None:
         return "description", description.group(1).strip()

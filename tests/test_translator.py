@@ -83,7 +83,7 @@ def test_translate_object_en_us_preserves_caption():
     obj = _make_obj(source_caption="Sales Amount", source_display_folder="Key Measures")
     props = translate_object(obj, "en-US")
     assert props.caption == "Sales Amount"
-    assert props.display_folder == "Key Measures"
+    assert props.display_folder is None
 
 
 def test_translate_object_en_us_humanizes_when_no_caption():
@@ -105,10 +105,10 @@ def test_translate_object_sv_se_known_phrase():
     assert props.caption == "F\u00f6rs\u00e4ljningsbelopp"
 
 
-def test_translate_object_sv_se_display_folder():
+def test_translate_object_sv_se_omits_unbound_display_folder():
     obj = _make_obj(source_caption="X", source_display_folder="Key Measures")
     props = translate_object(obj, "sv-SE")
-    assert props.display_folder == "Nyckeltal"
+    assert props.display_folder is None
 
 
 def test_translate_object_sv_se_description_translated():

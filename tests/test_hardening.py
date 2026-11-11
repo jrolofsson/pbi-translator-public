@@ -367,7 +367,7 @@ def test_coverage_policy_is_idempotent_across_unchanged_rerun(tmp_path):
     assert main(arguments) == 0
     second = json.loads(report.read_text(encoding="utf-8"))
     assert first == second
-    assert second["sv-SE"]["percent"] == 50.0
+    assert second["sv-SE"]["percent"] == 54.17
     assert "preserved_existing" not in second["sv-SE"]["counts"]
 
 

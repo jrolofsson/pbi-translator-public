@@ -106,9 +106,9 @@ def test_translate_command_applies_global_dictionary_csv():
         sv_text = (tmp_path / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
         en_text = (tmp_path / "out" / "cultures" / "en-US.tmdl").read_text(encoding="utf-8")
         assert 'caption: Omsättning special' in sv_text
-        assert "displayFolder: Strategiska mått" in sv_text
+        assert "displayFolder:" not in sv_text
         assert 'caption: Revenue' in en_text
-        assert "displayFolder: Core Metrics" in en_text
+        assert "displayFolder:" not in en_text
 
 
 def test_translate_command_normalizes_dictionary_separator_variations():
@@ -169,7 +169,7 @@ def test_translate_dictionary_only_emits_only_dictionary_backed_items():
         assert "table Sales" in sv_text
         assert "table Customer" not in sv_text
         assert 'caption: Omsättning special' in sv_text
-        assert "displayFolder: Strategiska mått" in sv_text
+        assert "displayFolder:" not in sv_text
         assert 'caption: Försäljning' not in sv_text
         assert 'caption: Total kostnad' not in sv_text
 
@@ -278,7 +278,7 @@ def test_translate_command_applies_fabric_dictionary(monkeypatch):
 
         sv_text = (Path(tmp_dir) / "out" / "cultures" / "sv-SE.tmdl").read_text(encoding="utf-8")
         assert 'caption: Omsättning från lakehouse' in sv_text
-        assert "displayFolder: Lakehouse-mått" in sv_text
+        assert "displayFolder:" not in sv_text
         assert captured["config"].table == "dbo.translation_dictionary"
         assert captured["config"].client_id == "client-id"
         assert captured["config"].client_secret.value == "client-secret"

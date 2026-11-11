@@ -142,11 +142,23 @@ description: "{{bind_description:workspace_caption}}"
 ```
 
 Supported markers are `{{bind:KEY}}` (or `{{bind:caption:KEY}}`) for captions,
-`{{bind:displayFolder:KEY}}` for display folders, and `{{bind_description:KEY}}`
+`{{bind_display_folder:KEY}}` for display folders, and `{{bind_description:KEY}}`
 for descriptions. The short `{{bind_description}}` form reuses a caption binding
 on the same object; in a property it requires that caption binding to be already
 attached. Keys contain letters, digits, underscores, dots or hyphens and start
-with a letter or digit.
+with a letter or digit. The existing `{{bind:displayFolder:KEY}}` form remains
+supported as an alias. Without an explicit display-folder binding, no folder
+translation is generated, even when the dictionary or built-in translations
+contain a matching value. For example:
+
+```tmdl
+/// {{bind:belopp}}
+/// {{bind_display_folder:amount_folder}}
+column belopp
+    displayFolder: Belopp
+```
+
+Remove the folder binding to retain the source folder name.
 
 Place contiguous `///` marker comments immediately above the object at the same
 indentation, with no blank lines or unrelated comments between them. Property
@@ -246,7 +258,11 @@ Choose replacement behavior:
 --force-replace-file   # replace the whole culture file
 ```
 
-Use `--dry-run --diff` before either option.
+Previously generated folder translations may remain in existing culture files
+when merging with default settings. To remove them, use `--replace-existing`
+for matching model objects, edit the existing culture files, or use
+`--force-replace-file` to regenerate the whole file (which also removes other
+existing translations not regenerated). Use `--dry-run --diff` before replacing.
 
 ## Fabric Dictionary Source
 

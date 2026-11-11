@@ -285,7 +285,9 @@ def translate_object(
             dictionary_source_text=obj.translation_bindings.get("description"),
             property_name="description",
         )
-    display_folder, display_folder_source = _translate_text(
+    display_folder, display_folder_source = (None, "not_requested")
+    if "displayFolder" in obj.translation_bindings:
+        display_folder, display_folder_source = _translate_text(
             obj.source_display_folder,
             culture=culture,
             dictionary=dictionary,

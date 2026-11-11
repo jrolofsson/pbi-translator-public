@@ -92,10 +92,10 @@ def test_emit_sv_sales_amount_measure():
     assert 'caption: Försäljningsbelopp' in text
 
 
-def test_emit_sv_display_folder_key_measures():
+def test_emit_sv_omits_unbound_measure_folder():
     inv = _fixture_inventory()
     text = emit_culture(inv, "sv-SE")
-    assert "displayFolder: Nyckeltal" in text
+    assert "displayFolder:" not in text
 
 
 def test_emit_sv_column_order_date():
@@ -105,10 +105,10 @@ def test_emit_sv_column_order_date():
     assert 'caption: Orderdatum' in text
 
 
-def test_emit_sv_column_display_folder():
+def test_emit_sv_omits_unbound_column_folder():
     inv = _fixture_inventory()
     text = emit_culture(inv, "sv-SE")
-    assert "displayFolder: Datumkolumner" in text
+    assert "displayFolder:" not in text
 
 
 def test_emit_en_us_preserves_captions():
@@ -118,10 +118,10 @@ def test_emit_en_us_preserves_captions():
     assert 'caption: Sales' in text
 
 
-def test_emit_en_us_preserves_display_folder():
+def test_emit_en_us_omits_unbound_folder():
     inv = _fixture_inventory()
     text = emit_culture(inv, "en-US")
-    assert "displayFolder: Key Measures" in text
+    assert "displayFolder:" not in text
 
 
 def test_emit_ends_with_newline():

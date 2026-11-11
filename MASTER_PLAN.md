@@ -598,3 +598,15 @@ needed. Continue on main, preserving user edits; no worktrees or commits.
 - Full Python suite: 356 passed in 2.58s. Cached Ruff 0.9.5: all checks passed.
   Mypy/Bandit unavailable; Fabric service not called. REQ-CAPTION-P0-001 through
   REQ-CAPTION-P0-003 satisfied under the independent official SDK verification.
+
+## Initiative: Explicit display-folder translation (2026-11-11)
+
+**Intent:** Translate a display folder only when its object has an explicit folder binding. A same-named caption dictionary entry must not translate an unbound folder.
+**Issue tracking:** Unavailable; `gh auth status` reports an invalid GitHub token.
+**Status:** implementation in progress.
+
+### Requirements and implementation
+- Add `{{bind_display_folder:KEY}}` for object comments and property markers. Retain the existing `{{bind:displayFolder:KEY}}` syntax as an equivalent supported alias. Conflicting or invalid markers follow existing strict binding rules.
+- Omit unbound display-folder translations for all cultures and modes, including built-in Swedish and dictionary lookups. Explicitly bound folders require a nonblank dictionary value for every requested culture, as with other bindings.
+- Update documentation and regression tests, including the reported caption/folder collision, the new marker forms, strict failures, dictionary-only mode, existing syntax, and culture-file output. Document that existing translation-preservation merge modes may preserve earlier folder translations.
+- Run the relevant tests and full suite; demonstrate actual generated output for bound and unbound folders.

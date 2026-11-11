@@ -141,3 +141,54 @@ def test_cli_valid_caption_description_and_folder_bindings(tmp_path):
     assert 'caption: Svenska' in text
     assert "description: Beskrivning" in text
     assert "displayFolder: Mapp" in text
+
+
+@pytest.mark.parametrize("dictionary_only", [False, True])
+@pytest.mark.parametrize("culture", ["en-US", "sv-SE"])
+def test_unbound_display_folder_never_uses_caption_dictionary_or_builtin(culture, dictionary_only):
+    obj = next(o for o in parse_text(
+        "table T\n\t/// {{bind:belopp}}\n\tcolumn belopp\n\t\tdisplayFolder: Belopp\n"
+    ) if o.kind == "column")
+    dictionary = GlobalDictionary()
+    dictionary.add_translation("belopp", culture, "transaction")
+    props = translate_object(obj, culture, dictionary, dictionary_only=dictionary_only)
+    assert props.caption == "transaction"
+    assert props.display_folder is None
+
+
+@pytest.mark.parametrize("marker", ["bind_display_folder:folder", "bind:displayFolder:folder"])
+@pytest.mark.parametrize("placement", ["comment", "property"])
+def test_explicit_display_folder_binding(marker, placement):
+    source = (f"/// {{{{{marker}}}}}\ntable T\n" if placement == "comment" else
+              f'table T\n\tdisplayFolder: "{{{{{marker}}}}}"\n')
+    obj = parse_text(source)[0]
+    dictionary = GlobalDictionary()
+    dictionary.add_translation("folder", "en-US", "Transactions")
+    assert translate_object(obj, "en-US", dictionary).display_folder == "Transactions"
+    with pytest.raises(ValueError, match="displayFolder.*folder"):
+        translate_object(obj, "sv-SE", dictionary)
+
+
+def test_cli_folder_binding_is_explicit(tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "model.tmdl").write_text(
+        "model Model\ntable T\n\t/// {{bind:belopp}}\n\tcolumn belopp\n"
+        "\t\tdisplayFolder: Belopp\n\t/// {{bind_display_folder:folder}}\n"
+        "\tcolumn other\n\t\tdisplayFolder: Belopp\n"
+    )
+    dictionary = tmp_path / "dictionary.csv"
+    dictionary.write_text("source,en-US\nbelopp,transaction\nfolder,Amounts\n")
+    output = tmp_path / "out"
+    result = run_cli("translate", str(model), str(output), "--dictionary", str(dictionary),
+                     "--cultures", "en-US")
+    assert result.returncode == 0, result.stderr
+    text = (output / "cultures" / "en-US.tmdl").read_text()
+    assert "caption: transaction" in text
+    assert text.count("displayFolder:") == 1
+    assert "displayFolder: Amounts" in text
+
+
+def test_unbound_display_folder_skips_builtin_swedish_translation():
+    obj = parse_text("table T\n\tdisplayFolder: Key Measures\n")[0]
+    assert translate_object(obj, "sv-SE").display_folder is None
