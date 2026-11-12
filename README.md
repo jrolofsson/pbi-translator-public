@@ -1,5 +1,64 @@
 # pbi-translator
 
+## Purpose
+
+Generate Power BI and Fabric TMDL culture files from semantic models and a translation dictionary.
+
+## Ownership and contact
+
+| Responsibility | Team or contact |
+|---|---|
+| Technical owner | Data Platform Team  |
+| Business/data owner | Data Platform Team |
+| Support and access requests | Data Platform Team |
+
+## Repository contents
+
+| Path | Purpose |
+|---|---|
+| `src/pbi_translator` | Translator implementation. |
+| `pbi_translator` | Package entry points. |
+| `tests` | Automated translator and pipeline tests. |
+| `sample` | Example semantic models and dictionary. |
+| `.azure` | Azure Pipelines templates and examples. |
+| `scripts` | Supporting validation and Fabric smoke-test tools. |
+
+## Branches
+
+| Repository branch | Purpose |
+|---|---|
+| `main` | |
+
+## Working with this repository
+
+### Prerequisites
+
+Obtain repository access, the supported development tools, and any required workspace, source, or service access from the owner. Do not store credentials in Git.
+
+### Make a change
+
+Change the relevant source and tests, update the maintained documentation, and follow the release guidance below. Do not publish packages without authorization.
+
+### Validate
+
+See the existing documentation below and `tests/` for translator validation and test commands. Live Fabric verification is separate.
+
+### Review and deploy
+
+Confirm the repository review process, deployment or publication mechanism, target, and approvals with the technical owner. The presence of assets does not prove deployment.
+
+## Operations and troubleshooting
+
+## Related documentation
+
+See the existing repository documentation and the shared `data-platform-docs` repository.
+
+## Existing detailed repository guidance
+
+The following repository-specific material is retained for reference.
+
+# pbi-translator
+
 Generate Power BI / Fabric TMDL culture files from a semantic model and a
 translation dictionary.
 
