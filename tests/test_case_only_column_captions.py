@@ -1,4 +1,4 @@
-"""Regression coverage for upstream ignoring case-only column captions."""
+"""Regression coverage for upstream ignoring case-only column and table captions."""
 from __future__ import annotations
 
 import os
@@ -50,10 +50,16 @@ def test_case_only_column_caption_is_fixed_in_fresh_and_existing_output(
     assert decode_value(expected.split(": ", 1)[1]) == caption + " "
 
 
-@pytest.mark.parametrize("kind", ["model", "table", "measure", "hierarchy", "level"])
+@pytest.mark.parametrize("kind", ["model", "measure", "hierarchy", "level"])
 def test_case_only_fix_excludes_other_object_kinds(kind):
-    """The workaround addresses columns only."""
+    """The workaround addresses columns and tables only."""
     assert encode_property(kind, "customer", "caption", "Customer") == "Customer"
+
+
+@pytest.mark.parametrize("kind", ["column", "table"])
+def test_case_only_fix_applies_to_columns_and_tables(kind):
+    """The workaround pads case-only captions for columns and tables."""
+    assert encode_property(kind, "customer", "caption", "Customer") == '"Customer "'
 
 
 @pytest.mark.parametrize("property_name", ["description", "displayFolder"])
