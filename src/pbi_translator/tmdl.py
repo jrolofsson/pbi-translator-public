@@ -8,9 +8,9 @@ paired edge quotes with wrappers, but leaves colons and unmatched quotes raw.
 Literal line breaks fail official reparse, so reject them before generation writes.
 
 @decision DEC-CAPTION-004
-@title Fix upstream ignoring column captions that differ only by case
+@title Fix upstream ignoring column and table captions that differ only by case
 @status accepted
-@rationale Append one space and quote case-only column captions at serialization,
+@rationale Append one space and quote case-only column and table captions at serialization,
 including preserved merge values, without altering dictionary or translation data.
 """
 from __future__ import annotations
@@ -21,6 +21,7 @@ _REQUIRES_NAME_QUOTING = re.compile(r"[.=:']|\s")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _DECLARATION = re.compile(r"^(model|table|column|measure|hierarchy|level)\s+(.+)$")
 _PROPERTY = re.compile(r"^(caption|description|displayFolder)\s*:\s*(.*)$")
+_CASE_ONLY_CAPTION_KINDS = ("column", "table")
 
 
 def encode_name(name: str) -> str:
@@ -44,10 +45,10 @@ def encode_value(value: str, *, always_quote: bool = False) -> str:
 def encode_property(kind: str, object_name: str, property_name: str, value: str) -> str:
     """Encode fresh or merged properties with the upstream case-only caption fix."""
     if (
-        kind == "column" and property_name == "caption"
+        kind in _CASE_ONLY_CAPTION_KINDS and property_name == "caption"
         and value != object_name and value.casefold() == object_name.casefold()
     ):
-        # Fix: upstream ignores column captions differing only by letter case.
+        # Fix: upstream ignores captions differing only by letter case.
         # A trailing ASCII space makes the value distinct and forces quoted TMDL.
         return encode_value(value + " ", always_quote=True)
     return encode_value(value)
