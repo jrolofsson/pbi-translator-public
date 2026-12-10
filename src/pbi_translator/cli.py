@@ -259,7 +259,7 @@ def main(argv=None) -> int:
             return _error(EXIT_INPUT, f"No .tmdl files found under {args.input_dir}.")
         if args.verbose:
             print(f"Found {len(files)} TMDL source file(s).")
-        inventory = build_inventory(files)
+        inventory = build_inventory(files, limits)
         if inventory.model_obj is None:
             return _error(EXIT_INPUT, "No model declaration was found.")
         if not inventory.tables:

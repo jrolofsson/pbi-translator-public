@@ -5,18 +5,19 @@ on:
     - cron: "17 3 * * 1"
 permissions:
   contents: read
-  id-token: write
 jobs:
   fabric-smoke:
     if: ${{ vars.FABRIC_SMOKE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     environment: fabric-smoke
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.19"
-      - run: uv sync --frozen --all-extras --python 3.12
+      - run: uv sync --locked --extra fabric --python 3.12
       - run: uv run --frozen python scripts/fabric_smoke.py
         env:
           PBI_TRANSLATOR_FABRIC_SERVER: ${{ vars.FABRIC_SERVER }}
@@ -28,6 +29,8 @@ jobs:
     runs-on: windows-latest
     environment: microsoft-tmdl-validation
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - shell: pwsh
         run: ./scripts/validate-tmdl.ps1 -InputDirectory tests/fixtures/model -OutputDirectory generated

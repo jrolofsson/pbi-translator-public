@@ -20,8 +20,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .limits import Limits
 from .models import Diagnostic, ModelInventory, TranslatableObject
-from .safe_io import read_text_no_follow
+from .safe_io import FileSizeLimitError, read_bytes_no_follow
 from .tmdl import decode_name, decode_value
 
 _OBJECTS = {"model", "table", "column", "measure", "hierarchy", "level"}
@@ -262,9 +263,22 @@ def parse_text(text: str, source: str = "<memory>") -> list[TranslatableObject]:
     return completed
 
 
-def parse_file(path: Path) -> list[TranslatableObject]:
+def _read_tmdl_file(
+    path: Path, limits: Limits, remaining_total: int
+) -> tuple[list[TranslatableObject], int]:
+    """Parse one file and report the raw byte count for aggregate accounting."""
     try:
-        return parse_text(read_text_no_follow(path, encoding="utf-8"), str(path))
+        data = read_bytes_no_follow(
+            path, max_bytes=min(limits.max_tmdl_file_bytes, remaining_total)
+        )
+    except FileSizeLimitError as exc:
+        if remaining_total < limits.max_tmdl_file_bytes:
+            raise ValueError(
+                f"Aggregate TMDL input exceeds {limits.max_tmdl_total_bytes} bytes."
+            ) from exc
+        raise ValueError(f"TMDL file exceeds {limits.max_tmdl_file_bytes} bytes: {path}") from exc
+    try:
+        return parse_text(data.decode("utf-8"), str(path)), len(data)
     except UnicodeDecodeError as exc:
         raise UnicodeDecodeError(
             exc.encoding,
@@ -275,11 +289,24 @@ def parse_file(path: Path) -> list[TranslatableObject]:
         ) from exc
 
 
-def build_inventory(files: list[Path]) -> ModelInventory:
+def parse_file(path: Path) -> list[TranslatableObject]:
+    """Parse a single TMDL file under the default input limits."""
+    limits = Limits()
+    objects, _ = _read_tmdl_file(path, limits, limits.max_tmdl_total_bytes)
+    return objects
+
+
+def build_inventory(files: list[Path], limits: Limits | None = None) -> ModelInventory:
+    """Parse model objects without exceeding the aggregate TMDL byte budget."""
+    limits = limits or Limits()
+    limits.validate()
+    remaining = limits.max_tmdl_total_bytes
     inv = ModelInventory()
     seen: dict[tuple[str, ...], TranslatableObject] = {}
     for path in files:
-        for obj in parse_file(path):
+        objects, consumed = _read_tmdl_file(path, limits, remaining)
+        remaining -= consumed
+        for obj in objects:
             previous = seen.get(obj.identity)
             if previous:
                 inv.diagnostics.append(Diagnostic(

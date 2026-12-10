@@ -442,39 +442,30 @@ must never be used as secret storage.
 
 | Variable | Meaning | Requirement |
 | --- | --- | --- |
-| `fabricServer` | Fabric SQL endpoint hostname | Required |
-| `fabricDatabase` | Warehouse or lakehouse SQL database | Required |
-| `fabricTable` | Qualified tall-schema dictionary table | Required |
-| `fabricClientId` | Microsoft Entra service-principal application ID | Required |
-| `fabricSourceColumn` | Source text/key column | Required |
-| `fabricCultureColumn` | Culture tag column | Required |
-| `fabricTranslationColumn` | Translated value column | Required |
+| `FABRIC-SERVER` | Fabric SQL endpoint hostname | Required |
+| `FABRIC-DATABASE` | Warehouse or lakehouse SQL database | Required |
+| `FABRIC-TABLE` | Qualified wide-schema dictionary table | Required |
+| `FABRIC-CLIENT-ID` | Microsoft Entra service-principal application ID | Required |
+| `FABRIC-SOURCE-COLUMN` | Source text/key column | Required |
 | `fabricActiveColumn` | Optional column whose active rows equal `1` | Optional; omit when unused |
-| `fabricDescriptionColumns` | Space-separated description mappings, e.g. `en-US=description sv-SE=descriptionSvSE` | Optional; omit to retain caption-only database reads |
+| `fabricDescriptionColumns` | Space-separated description mappings | Optional; defaults to `en-US=description sv-SE=descriptionSvSE` |
 
-For the CLI's conventional tall schema, set the three column variables to
-`source_text`, `target_culture`, and `translated_text`, respectively. The
-template's `cultures` parameter defaults to `sv-SE en-US` and can be overridden
-in the minimal consumer.
+The template uses one row per source key. It reads captions from `svSE` and
+`enUS` and defaults the `cultures` parameter to `sv-SE en-US`.
 
-For glossary descriptions, set runtime variable `fabricDescriptionColumns` to
-`en-US=description sv-SE=descriptionSvSE` and add explicit description markers
-to the source TMDL. The shared template passes the mappings to
-`--fabric-description-columns`. Undefined or empty variables leave the previous
-query unchanged; use a translator repository ref containing this feature.
+To emit glossary descriptions, add explicit description markers to source
+TMDL. Set `fabricDescriptionColumns` if the table uses different description
+column names.
 
-Create `fabricClientSecret` as a **secret** pipeline variable. The pipeline maps
-it to `PBI_TRANSLATOR_FABRIC_CLIENT_SECRET` only for the translation step; the
-secret is not passed on the command line or included in validation errors.
+Create `FABRIC-CLIENT-SECRET` as a **secret** pipeline variable. The pipeline
+maps it to `FABRIC_CLIENT_SECRET` in the translation step's environment.
 Grant the service principal permission to connect to the Fabric SQL endpoint
 and select from the configured dictionary table.
 
-The table uses the tall shape expected by the CLI: one source, culture, and
-translation per row. Set `fabricActiveColumn` only when the table has an
-active-row flag; leaving the variable undefined is supported. The pipeline
-installs the project's `[fabric]` dependency and checks for Microsoft ODBC
-Driver 18, installing it from Microsoft's Ubuntu package feed when the hosted
-image does not already provide it.
+The hosted Ubuntu x64 job installs uv from a pinned, hash-verified wheel and
+installs the project's `[fabric]` dependency from `uv.lock`. It checks for
+Microsoft ODBC Driver 18 and installs it from Microsoft's Ubuntu package feed
+when the hosted image does not already provide it.
 
 The consumer trigger is path-filtered to root or nested `.SemanticModel`
 changes on `dev` and excludes generated `translation/*` branches. Updating the
@@ -588,7 +579,7 @@ uv run --frozen pytest -q
 uv run --frozen ruff check .
 uv run --frozen mypy
 uv run --frozen bandit -c pyproject.toml -r src
-uv run --frozen pip-audit
+uv audit --locked
 ```
 
 The project uses `uv.lock` for reproducible development and CI installs. Update

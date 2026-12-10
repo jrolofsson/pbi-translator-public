@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -136,6 +137,31 @@ def test_duplicate_objects_are_errors(tmp_path):
         build_inventory([first, second])
 
 
+@pytest.mark.parametrize(
+    ("file_extra", "total_extra", "growth", "message"),
+    [(1, 100, 10, "TMDL file exceeds"), (100, 1, 2, "Aggregate TMDL input exceeds")],
+)
+def test_tmdl_byte_budgets_are_enforced_after_discovery(
+    tmp_path, file_extra, total_extra, growth, message
+):
+    """Recheck the file and aggregate budgets when loading the discovered files."""
+    first = tmp_path / "model.tmdl"
+    second = tmp_path / "table.tmdl"
+    first.write_bytes("model Modellå\n".encode("utf-8"))
+    second.write_bytes(b"table Sales\n")
+    total = first.stat().st_size + second.stat().st_size
+    limits = Limits(
+        max_tmdl_file_bytes=max(first.stat().st_size, second.stat().st_size) + file_extra,
+        max_tmdl_total_bytes=total + total_extra,
+    )
+    files = find_tmdl_files(tmp_path, limits)
+    with second.open("ab") as handle:
+        handle.write(b"\n" * growth)
+
+    with pytest.raises(ValueError, match=message):
+        build_inventory(files, limits)
+
+
 def test_malformed_supported_declaration_is_error():
     with pytest.raises(TmdlInputError, match="unterminated quoted object"):
         parse_text("table T\n\tcolumn 'unterminated\n")
@@ -196,6 +222,30 @@ def test_csv_row_and_byte_limits(tmp_path):
         load_global_dictionary(path, limits=Limits(max_csv_rows=1))
     with pytest.raises(ValueError, match="bytes"):
         load_global_dictionary(path, limits=Limits(max_csv_bytes=1))
+
+
+def test_csv_byte_limit_is_enforced_during_read(tmp_path, monkeypatch):
+    """Account for bytes added after the descriptor's initial size check."""
+    path = tmp_path / "dictionary.csv"
+    path.write_bytes("source,sv-SE\r\nCity,Stad\r\n".encode("utf-8-sig"))
+    limits = Limits(max_csv_bytes=path.stat().st_size)
+    load_global_dictionary(path, limits=limits)
+
+    real_read = os.read
+    appended = False
+
+    def read_and_append(fd, count):
+        nonlocal appended
+        data = real_read(fd, count)
+        if not appended:
+            appended = True
+            with path.open("ab") as handle:
+                handle.write(b"Town,Ort\r\n")
+        return data
+
+    monkeypatch.setattr(os, "read", read_and_append)
+    with pytest.raises(ValueError, match=f"Dictionary CSV exceeds {limits.max_csv_bytes} bytes"):
+        load_global_dictionary(path, limits=limits)
 
 
 def test_dictionary_symlink_is_rejected(tmp_path):
