@@ -4,6 +4,22 @@ This is the living record of product initiatives for `pbi-translator`.
 
 ## Active Initiatives
 
+### Security updates (2026-12-10)
+
+**Status:** Approved for implementation in the security-updates worktree.
+
+- Replace pip-audit with uv's lockfile audit if that removes the flagged
+  scanner dependencies. Keep Python 3.10 application support and verify the
+  resulting lockfile against live advisories.
+- Pin GitHub Actions to verified release commit SHAs, scope workflow
+  permissions to the jobs that use them, and configure Dependabot for uv.
+- Install the Fabric CLI in Azure from the checked-out translator's lockfile.
+  Update executable pipeline tests for the existing runtime variable contract.
+- Enforce CSV and TMDL byte budgets while reading regular files, including
+  the aggregate TMDL limit. Add regression coverage for post-check file growth.
+- Verify with the full test suite, dependency and source scans, and a local
+  run of the locked Fabric installation. Record any hosted checks left open.
+
 ### Fix: Upstream ignores column captions that differ only by case (2026-10-30)
 
 **Status:** Implemented and independently verified locally. Live upstream

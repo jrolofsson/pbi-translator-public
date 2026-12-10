@@ -1,4 +1,10 @@
-"""No-follow file reads for untrusted local inputs."""
+"""Bounded no-follow reads for untrusted local inputs.
+
+@decision DEC-SEC-INPUT
+@title Enforce byte limits on opened input files
+@status accepted
+@rationale A file can grow after discovery or while it is being read.
+"""
 from __future__ import annotations
 
 import os
@@ -8,7 +14,13 @@ from pathlib import Path
 
 _DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
-_FILE_READ_FLAGS = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | _NOFOLLOW
+_FILE_READ_FLAGS = (
+    os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0) | _NOFOLLOW
+)
+
+
+class FileSizeLimitError(ValueError):
+    """The opened file exceeds its byte budget."""
 
 
 def _absolute_parts(path: Path) -> tuple[Path, list[str]]:
@@ -50,8 +62,8 @@ def stat_regular_no_follow(path: Path) -> os.stat_result:
         os.close(directory)
 
 
-def read_text_no_follow(path: Path, *, encoding: str = "utf-8") -> str:
-    """Read a regular file without following symlinks in the path or leaf."""
+def read_bytes_no_follow(path: Path, *, max_bytes: int) -> bytes:
+    """Read a regular file within a byte budget without following symlinks."""
     directory = _open_directory(path.parent)
     try:
         info = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
@@ -62,14 +74,22 @@ def read_text_no_follow(path: Path, *, encoding: str = "utf-8") -> str:
             opened = os.fstat(fd)
             if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
                 raise ValueError(f"Source file changed while it was being opened: {path}")
+            if not stat.S_ISREG(opened.st_mode):
+                raise ValueError(f"Source file is not a regular file: {path}")
+            if opened.st_size > max_bytes:
+                raise FileSizeLimitError(f"Source file exceeds {max_bytes} bytes: {path}")
             chunks: list[bytes] = []
+            remaining = max_bytes
             while True:
-                chunk = os.read(fd, 1024 * 1024)
+                chunk = os.read(fd, min(1024 * 1024, remaining + 1))
                 if not chunk:
                     break
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise FileSizeLimitError(f"Source file exceeds {max_bytes} bytes: {path}")
                 chunks.append(chunk)
         finally:
             os.close(fd)
-        return b"".join(chunks).decode(encoding)
+        return b"".join(chunks)
     finally:
         os.close(directory)

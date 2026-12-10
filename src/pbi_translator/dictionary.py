@@ -18,7 +18,7 @@ from typing import Optional
 from .limits import Limits
 from .locale import canonicalize_culture
 from .models import DictionaryMetadata
-from .safe_io import read_text_no_follow, stat_regular_no_follow
+from .safe_io import FileSizeLimitError, read_bytes_no_follow, stat_regular_no_follow
 
 _SEPARATORS = re.compile(r"[\s_-]+")
 _RESERVED_METADATA = {
@@ -182,7 +182,8 @@ def load_global_dictionary(
     old_limit = csv.field_size_limit()
     csv.field_size_limit(limits.max_csv_field_bytes)
     try:
-        with StringIO(read_text_no_follow(path, encoding="utf-8-sig"), newline="") as handle:
+        content = read_bytes_no_follow(path, max_bytes=limits.max_csv_bytes).decode("utf-8-sig")
+        with StringIO(content, newline="") as handle:
             reader = csv.DictReader(handle)
             if not reader.fieldnames:
                 raise ValueError("Dictionary CSV must contain headers.")
@@ -233,6 +234,8 @@ def load_global_dictionary(
                     value = row.get(column)
                     if value and value.strip():
                         dictionary.add_description(source, culture, value, metadata)
+    except FileSizeLimitError as exc:
+        raise ValueError(f"Dictionary CSV exceeds {limits.max_csv_bytes} bytes.") from exc
     except csv.Error as exc:
         raise ValueError(f"Invalid or over-limit dictionary CSV: {exc}") from exc
     finally:

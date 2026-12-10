@@ -69,9 +69,12 @@ def test_template_owns_the_fabric_translation_implementation():
     assert "checkout: pbiTranslator" in template
     assert "persistCredentials: true" in template
     assert "fetchDepth: 0" in template
-    assert 'python -m pip install "$(translatorRepoPath)[fabric]"' in template
+    assert "uv sync --locked --extra fabric" in template
+    assert 'workingDirectory: "$(translatorRepoPath)"' in template
+    assert "##vso[task.prependpath]$(translatorRepoPath)/.venv/bin" in template
+    assert "--only-binary=:all: --require-hashes" in template
     assert "--fabric-authentication ActiveDirectoryServicePrincipal" in template
-    assert "--fabric-client-secret-env PBI_TRANSLATOR_FABRIC_CLIENT_SECRET" in template
+    assert "--fabric-client-secret-env FABRIC_CLIENT_SECRET" in template
     assert "--fabric-client-secret " not in template
     assert "ODBC Driver 18 for SQL Server" in template
     assert 'work_branch="translation/${BUILD_BUILDID}"' in template
@@ -84,8 +87,6 @@ def test_template_owns_the_fabric_translation_implementation():
         ("--fabric-table", "$FABRIC_TABLE"),
         ("--fabric-client-id", "$FABRIC_CLIENT_ID"),
         ("--fabric-source-column", "$FABRIC_SOURCE_COLUMN"),
-        ("--fabric-culture-column", "$FABRIC_CULTURE_COLUMN"),
-        ("--fabric-translation-column", "$FABRIC_TRANSLATION_COLUMN"),
     ):
         assert f'{option} "{environment_variable}"' in template
 
@@ -105,11 +106,8 @@ def test_template_parameters_are_non_secret_and_runtime_values_are_redacted():
     ):
         assert f"name: {forbidden}" not in parameters
 
-    assert "PBI_TRANSLATOR_FABRIC_CLIENT_SECRET: $(fabricClientSecret)" in template
-    assert (
-        'require_config fabricClientSecret "${PBI_TRANSLATOR_FABRIC_CLIENT_SECRET:-}"'
-        in template
-    )
+    assert "FABRIC_CLIENT_SECRET: $(FABRIC-CLIENT-SECRET)" in template
+    assert 'require_config fabricClientSecret "${FABRIC_CLIENT_SECRET:-}"' in template
     assert 'echo "Required pipeline configuration is missing: $name"' in template
     assert 'echo "$value"' not in template
     assert 'if [[ "${FABRIC_ACTIVE_COLUMN:-}" == \'$(\'* ]]; then' in template
@@ -121,7 +119,7 @@ def test_description_mapping_is_optional_and_runtime_bound():
     template = TEMPLATE.read_text(encoding="utf-8")
     assert "FABRIC_DESCRIPTION_COLUMNS: $(fabricDescriptionColumns)" in template
     assert "FABRIC_DESCRIPTION_COLUMNS=\"\"" in template
-    assert 'if [ -n "${FABRIC_DESCRIPTION_COLUMNS:-}" ]; then' in template
+    assert "${FABRIC_DESCRIPTION_COLUMNS:-en-US=description sv-SE=descriptionSvSE}" in template
     assert 'fabric_args+=(--fabric-description-columns "${description_column_args[@]}")' in template
     assert "require_config fabricDescriptionColumns" not in template
 
@@ -137,21 +135,28 @@ def test_model_scope_parameter_is_forwarded_by_both_consumers():
 
 
 @pytest.mark.parametrize(
-    ("selection", "expected", "success"),
+    ("selection", "expected", "success", "description_override"),
     [
-        ([], ["./Other.SemanticModel", "./nested/Sales model.SemanticModel"], True),
-        (["nested/Sales model.SemanticModel"], ["./nested/Sales model.SemanticModel"], True),
-        (["Other.SemanticModel", "Other.SemanticModel"], ["./Other.SemanticModel"], True),
-        (["Missing.SemanticModel"], [], False),
-        (["../Outside.SemanticModel"], [], False),
-        (["/Outside.SemanticModel"], [], False),
-        (["nested"], [], False),
-        ("Other.SemanticModel", [], False),
-        ([123], [], False),
-        (["escape.SemanticModel"], [], False),
+        ([], ["./Other.SemanticModel", "./nested/Sales model.SemanticModel"], True, ""),
+        (
+            ["nested/Sales model.SemanticModel"],
+            ["./nested/Sales model.SemanticModel"],
+            True,
+            "en-US=customEnglish sv-SE=customSwedish",
+        ),
+        (["Other.SemanticModel", "Other.SemanticModel"], ["./Other.SemanticModel"], True, ""),
+        (["Missing.SemanticModel"], [], False, ""),
+        (["../Outside.SemanticModel"], [], False, ""),
+        (["/Outside.SemanticModel"], [], False, ""),
+        (["nested"], [], False, ""),
+        ("Other.SemanticModel", [], False, ""),
+        ([123], [], False, ""),
+        (["escape.SemanticModel"], [], False, ""),
     ],
 )
-def test_pipeline_executes_only_selected_models(tmp_path, selection, expected, success):
+def test_pipeline_executes_only_selected_models(
+    tmp_path, selection, expected, success, description_override
+):
     """Execute the actual generation Bash with a logging translator and Git stub."""
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -165,7 +170,10 @@ def test_pipeline_executes_only_selected_models(tmp_path, selection, expected, s
     binaries.mkdir()
     for name, body in {
         "git": 'printf "git %s\\n" "$*" >> "$CALL_LOG"',
-        "pbi-translator": 'printf "%s\\n" "$2" >> "$MODEL_LOG"',
+        "pbi-translator": (
+            'printf "%s\\n" "$2" >> "$MODEL_LOG"\n'
+            'printf "%s\\n" "$@" >> "$TRANSLATOR_LOG"'
+        ),
     }.items():
         executable = binaries / name
         executable.write_text("#!/bin/bash\n" + body + "\n", encoding="utf-8")
@@ -179,11 +187,14 @@ def test_pipeline_executes_only_selected_models(tmp_path, selection, expected, s
         "BUILD_SOURCEBRANCH": "refs/heads/dev", "BUILD_BUILDID": "42",
         "SEMANTIC_MODELS_JSON": json.dumps(selection), "CULTURES": "sv-SE en-US",
         "CALL_LOG": str(tmp_path / "git.log"), "MODEL_LOG": str(tmp_path / "models.log"),
+        "TRANSLATOR_LOG": str(tmp_path / "translator.log"),
+        "FABRIC_DESCRIPTION_COLUMNS": description_override or "$(fabricDescriptionColumns)",
     })
     for name in ("FABRIC_SERVER", "FABRIC_DATABASE", "FABRIC_TABLE", "FABRIC_CLIENT_ID",
-                 "FABRIC_SOURCE_COLUMN", "FABRIC_CULTURE_COLUMN", "FABRIC_TRANSLATION_COLUMN",
-                 "PBI_TRANSLATOR_FABRIC_CLIENT_SECRET"):
+                 "FABRIC_SOURCE_COLUMN", "FABRIC_CLIENT_SECRET"):
         environment[name] = "configured"
+    test_sentinel = "test-secret-value"
+    environment["FABRIC_CLIENT_SECRET"] = test_sentinel
     bash = shutil.which("bash")
     assert bash is not None
     result = subprocess.run(  # noqa: S603 - execute the repository pipeline script.
@@ -200,3 +211,14 @@ def test_pipeline_executes_only_selected_models(tmp_path, selection, expected, s
     if not success:
         assert calls == []
         assert "semanticModels" in result.stderr
+    else:
+        args = (tmp_path / "translator.log").read_text().splitlines()
+        descriptions = (description_override or "en-US=description sv-SE=descriptionSvSE").split()
+        assert args.count("--fabric-culture-columns") == len(expected)
+        assert args.count("--fabric-description-columns") == len(expected)
+        for index, value in enumerate(args):
+            if value == "--fabric-culture-columns":
+                assert args[index + 1:index + 3] == ["sv-SE=svSE", "en-US=enUS"]
+            if value == "--fabric-description-columns":
+                assert args[index + 1:index + 3] == descriptions
+        assert test_sentinel not in args
